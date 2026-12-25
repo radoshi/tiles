@@ -8,8 +8,8 @@ extension Tile {
         switch self {
         case .left: "Tile Left"
         case .right: "Tile Right"
-        case .top: "Top Half"
-        case .bottom: "Bottom Half"
+        case .top: "Tile Up"
+        case .bottom: "Tile Down"
         case .fill: "Fill"
         }
     }

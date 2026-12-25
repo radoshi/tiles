@@ -8,12 +8,10 @@ import AppKit
 struct Window {
     let element: AXUIElement
 
-    // Remember just the last horizontal command. A full-width window
-    // alone can't tell us whether the user pressed Left, Right or Fill.
+    // Keep the two cycles only while this window stays where we left it.
     struct Placement {
         let element: AXUIElement
-        let tile: Tile
-        let width: TileWidth
+        let layout: Layout
         let area: CGRect
         let frame: CGRect
     }
@@ -74,15 +72,14 @@ struct Window {
         }
         // Compare the underlying window handles, not the app name. Two
         // windows from the same app can sit at exactly the same position.
-        var width = TileWidth.half
+        var layout = Layout()
         if let previous, CFEqual(previous.element, element),
-           previous.tile == tile, previous.area == area, previous.frame == current {
-            width = previous.width.next
+           previous.area == area, previous.frame == current {
+            layout = previous.layout
         }
-
-        let target = tile.frame(in: area, width: width)
+        let target = layout.apply(tile, to: current, in: area)
         if target != current { try setFrame(target, from: current) }
-        if tile == .top || tile == .fill { return nil }
+        if tile == .fill { return nil }
 
         // Apps can snap to text columns or enforce a minimum size. Align
         // the chosen edge using the size the app actually accepted. If it
@@ -95,8 +92,7 @@ struct Window {
             try setFrame(aligned, from: actual)
             actual = try frame()
         }
-        if tile == .bottom { return nil }
-        return Placement(element: element, tile: tile, width: width, area: area, frame: actual)
+        return Placement(element: element, layout: layout, area: area, frame: actual)
     }
 
     private func setFrame(_ target: CGRect, from current: CGRect) throws {

@@ -1,11 +1,10 @@
-import Foundation
+import CoreGraphics
 
-// Only the left and right commands have more than one width.
-// Reading down the switch gives the order of successive presses.
-enum TileWidth {
+// Both axes follow the same sequence. Each arrow picks the edge to keep.
+enum TileFraction: CaseIterable {
     case half, third, full, twoThirds
 
-    var next: TileWidth {
+    var next: TileFraction {
         switch self {
         case .half:      .third
         case .third:     .full
@@ -13,36 +12,80 @@ enum TileWidth {
         case .twoThirds: .half
         }
     }
+
+    // Split on whole points. The right or bottom half gets any odd point,
+    // and a third plus the opposite two thirds always fit together.
+    func length(of total: CGFloat, fromEnd: Bool) -> CGFloat {
+        switch self {
+        case .half:      fromEnd ? total - floor(total / 2) : floor(total / 2)
+        case .third:     floor(total / 3)
+        case .full:      total
+        case .twoThirds: total - floor(total / 3)
+        }
+    }
 }
 
-// A Swift enum lists all the possible choices. The compiler checks that
-// the switch below handles every one, even if you add another later.
 enum Tile: String, CaseIterable, Codable {
     case left, right, top, bottom, fill
 
-    // These rectangles use Accessibility coordinates. The origin is at
-    // the top left, so moving down the display increases y.
-    func frame(in area: CGRect, width: TileWidth = .half) -> CGRect {
-        let rows = area.divided(atDistance: floor(area.height / 2), from: .minYEdge)
+    var isHorizontal: Bool { self == .left || self == .right }
+
+    // Accessibility measures from the top left, so the bottom is maxY.
+    func frame(in area: CGRect, fraction: TileFraction = .half) -> CGRect {
+        let edge: CGRectEdge
         switch self {
-        case .top:    return rows.slice
-        case .bottom: return rows.remainder
+        case .left:   edge = .minXEdge
+        case .right:  edge = .maxXEdge
+        case .top:    edge = .minYEdge
+        case .bottom: edge = .maxYEdge
         case .fill:   return area
-        case .left, .right:
-            // Keep each split on a whole point. Give the larger pane any
-            // leftover points so a third and the opposite two thirds meet.
-            let third = floor(area.width / 3)
-            let half = floor(area.width / 2)
-            let length: CGFloat
-            switch width {
-            case .half:      length = self == .left ? half : area.width - half
-            case .third:     length = third
-            case .full:      length = area.width
-            case .twoThirds: length = area.width - third
-            }
-            let edge: CGRectEdge = self == .left ? .minXEdge : .maxXEdge
-            return area.divided(atDistance: length, from: edge).slice
         }
+        let total = isHorizontal ? area.width : area.height
+        let length = fraction.length(of: total, fromEnd: self == .right || self == .bottom)
+        return area.divided(atDistance: length, from: edge).slice
+    }
+}
+
+// A horizontal press leaves the vertical cycle alone, and vice versa.
+// Remembering the edge matters even when a cycle reaches full size.
+struct Layout {
+    private var horizontal: (edge: Tile, fraction: TileFraction)?
+    private var vertical: (edge: Tile, fraction: TileFraction)?
+
+    // "mutating" lets this method remember the next step in each cycle.
+    mutating func apply(_ tile: Tile, to window: CGRect, in area: CGRect) -> CGRect {
+        if tile == .fill {
+            self = Layout()
+            return area
+        }
+        let last = tile.isHorizontal ? horizontal : vertical
+        var fraction = TileFraction.half
+        if let last, last.edge == tile { fraction = last.fraction.next }
+
+        // Preserve an existing tile, including the size an app actually
+        // accepted. A floating window starts with a clean half-screen tile.
+        let tracked = horizontal != nil || vertical != nil
+        let base = tracked || Self.isTiled(window, in: area) ? window : area
+        let strip = tile.frame(in: area, fraction: fraction)
+        if tile.isHorizontal {
+            horizontal = (tile, fraction)
+            return CGRect(x: strip.minX, y: base.minY, width: strip.width, height: base.height)
+        }
+        vertical = (tile, fraction)
+        return CGRect(x: base.minX, y: strip.minY, width: base.width, height: strip.height)
+    }
+
+    // Recognize a tile after switching windows or relaunching. Both axes
+    // must line up with a screen edge and have a size Tiles would produce.
+    private static func isTiled(_ window: CGRect, in area: CGRect) -> Bool {
+        func fits(offset: CGFloat, length: CGFloat, total: CGFloat) -> Bool {
+            guard offset == 0 || offset + length == total else { return false }
+            return TileFraction.allCases.contains {
+                $0.length(of: total, fromEnd: offset != 0) == length
+            }
+        }
+        return fits(offset: window.minX - area.minX, length: window.width, total: area.width)
+            && fits(offset: window.minY - area.minY, length: window.height, total: area.height)
     }
 }
 

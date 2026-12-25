@@ -11,9 +11,12 @@ private let primary = Display(
 @Test func fiveShortcuts() throws {
     let window = CGRect(x: 200, y: 50, width: 800, height: 600)
     let area = try #require(Display.usableArea(for: window, on: [primary]))
-    #expect(Tile.left.frame(in: area) == CGRect(x: 60, y: 32, width: 720, height: 968))
+    // A floating window starts at a full-height or full-width half.
+    var layout = Layout()
+    #expect(layout.apply(.left, to: window, in: area) == CGRect(x: 60, y: 32, width: 720, height: 968))
     #expect(Tile.right.frame(in: area) == CGRect(x: 780, y: 32, width: 720, height: 968))
-    #expect(Tile.top.frame(in: area) == CGRect(x: 60, y: 32, width: 1440, height: 484))
+    layout = Layout()
+    #expect(layout.apply(.top, to: window, in: area) == CGRect(x: 60, y: 32, width: 1440, height: 484))
     #expect(Tile.bottom.frame(in: area) == CGRect(x: 60, y: 516, width: 1440, height: 484))
     #expect(Tile.fill.frame(in: area) == CGRect(x: 60, y: 32, width: 1440, height: 968))
 }
@@ -28,6 +31,13 @@ private let primary = Display(
     #expect(left.maxX == right.minX && left.union(right) == area)
     #expect(top.height == 463 && bottom.height == 464)
     #expect(top.maxY == bottom.minY && top.union(bottom) == area)
+
+    // Recognize a tile even with no history. Moving it a few points should
+    // turn it back into a floating window.
+    var layout = Layout()
+    #expect(layout.apply(.bottom, to: right, in: area) == right.intersection(bottom))
+    layout = Layout()
+    #expect(layout.apply(.bottom, to: right.offsetBy(dx: -5, dy: 0), in: area) == bottom)
 }
 
 @Test func straddlingWindowStaysOnTheDisplayWithMoreOfIt() {
@@ -61,24 +71,26 @@ private let primary = Display(
     #expect(Display.usableArea(for: .zero, on: []) == nil)
 }
 
-@Test func cycleWidthAndKeepTheChosenEdge() {
-    let area = CGRect(x: -1210, y: 32, width: 1200, height: 860)
-    var width = TileWidth.half
-    for length: CGFloat in [600, 400, 1200, 800, 600] {
-        let left = Tile.left.frame(in: area, width: width)
-        let right = Tile.right.frame(in: area, width: width)
-        #expect(left == CGRect(x: -1210, y: 32, width: length, height: 860))
-        #expect(right == CGRect(x: -10 - length, y: 32, width: length, height: 860))
-        width = width.next
+@Test func cycleIndependentlyOnBothAxes() {
+    let area = CGRect(x: -1210, y: 32, width: 1200, height: 900)
+    var layout = Layout()
+    var window = area
+    for (width, height) in [(600, 450), (400, 300), (1200, 900), (800, 600), (600, 450)] {
+        let oldHeight = window.height
+        window = layout.apply(.right, to: window, in: area)
+        #expect(window.width == CGFloat(width) && window.height == oldHeight)
+        window = layout.apply(.bottom, to: window, in: area)
+        #expect(window.width == CGFloat(width) && window.height == CGFloat(height))
+        #expect(window.maxX == area.maxX && window.maxY == area.maxY)
     }
 }
 
 @Test func complementaryThirdsFitUnevenDisplays() {
     for length: CGFloat in [1440, 1441, 1442] {
         let area = CGRect(x: 46, y: -1200, width: length, height: 1200)
-        for width in [TileWidth.third, .twoThirds] {
-            let left = Tile.left.frame(in: area, width: width)
-            let right = Tile.right.frame(in: area, width: width == .third ? .twoThirds : .third)
+        for fraction in [TileFraction.third, .twoThirds] {
+            let left = Tile.left.frame(in: area, fraction: fraction)
+            let right = Tile.right.frame(in: area, fraction: fraction == .third ? .twoThirds : .third)
             #expect(left.maxX == right.minX)
             #expect(left.union(right) == area)
         }

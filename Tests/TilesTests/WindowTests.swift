@@ -37,15 +37,16 @@ func tileOurOwnWindow() throws {
     var previous: Window.Placement?
     var selected = window.element
     // Use a fresh AX handle for every press, just like a global shortcut.
-    func press(_ tile: Tile, expecting width: TileWidth = .half) throws {
+    func press(_ tile: Tile, expecting fraction: TileFraction = .half, in bounds: CGRect? = nil) throws {
         let handle = try testWindows().first { CFEqual($0, selected) }
         let focused = Window(element: try #require(handle))
         previous = try focused.move(to: tile, on: screens, after: previous)
         let actual = try focused.frame()
-        #expect(actual == tile.frame(in: area, width: width))
+        #expect(actual == tile.frame(in: bounds ?? area, fraction: fraction))
     }
 
-    for edge in [Tile.left, .right] {
+    for edge in [Tile.top, .bottom, .left, .right] {
+        try press(.fill)
         try press(edge)
         try press(edge, expecting: .third)
         try press(edge, expecting: .full)
@@ -70,12 +71,19 @@ func tileOurOwnWindow() throws {
 
     // Fill leaves the frame unchanged but must reset the cycle.
     try press(.fill)
-    try press(.right)
-    try press(.top)
-    try press(.bottom)
     #expect(previous == nil)
+    try press(.right)
+    try press(.fill)
 
+    // Combine arrows in either order. Each cycle picks up where it left off.
     try press(.left)
+    try press(.top, in: Tile.left.frame(in: area))
+    try press(.left, expecting: .third, in: Tile.top.frame(in: area))
+    try press(.top, expecting: .third, in: Tile.left.frame(in: area, fraction: .third))
+    try press(.fill)
+    try press(.bottom)
+    try press(.right, in: Tile.bottom.frame(in: area))
+
     testWindow.setFrame(initialFrame, display: false)
     try press(.left)
 

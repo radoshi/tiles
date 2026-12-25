@@ -2,7 +2,7 @@
 
 # Tiles
 
-Tiles is a macOS menu bar app for arranging windows with five keyboard shortcuts. Press an arrow shortcut once to take half the screen.
+Tiles is a macOS menu bar app for arranging windows with five keyboard shortcuts. Hold **Control + Option** and press **←** for the left half, then **↑** for the top-left quarter.
 
 Built with Astra. Written in Swift using native macOS frameworks, with no third-party libraries.
 
@@ -12,30 +12,34 @@ Built with Astra. Written in Swift using native macOS frameworks, with no third-
 
 - **[Privacy and security](#privacy-and-security).** Tiles works offline. It sends no data over the network, collects no analytics, and doesn't log your keystrokes.
 - **[Custom shortcuts](#change-a-shortcut).** Change or clear any of the five defaults below.
-- **[Width cycling](#cycle-window-widths).** Repeat a left or right shortcut to cycle through ½ → ⅓ → full → ⅔.
+- **[Independent width and height](#combine-arrows).** Repeat any arrow to cycle through ½ → ⅓ → full → ⅔. Combine arrows for corners.
 - **Multiple displays.** Tiles keeps the window on its current display. If it spans two, Tiles uses the one containing more of the window.
+- **[Launch at Login](#launch-at-login).** Choose whether Tiles starts when you sign in.
 
 | Hold Control + Option and press | Result |
 | --- | --- |
-| ← or → | Tile left or right and cycle widths |
-| ↑ or ↓ | Top or bottom half |
-| Return or keypad Enter | Fill the usable area |
+| ← or → | Change width and keep the left or right edge |
+| ↑ or ↓ | Change height and keep the top or bottom edge |
+| Return or keypad Enter | Fill the usable area and reset both cycles |
 
-## Cycle window widths
+## Combine arrows
 
-Hold **Control + Option** and tap **←** repeatedly, or use **→** to keep the window against the right edge. There's no time limit between presses. The same cycle works with custom shortcuts and the **Tile Left** and **Tile Right** menu items.
+Width and height cycle independently. From a filled window, hold **Control + Option** and try these keys in order.
 
-| Press | Width | ← Left | → Right |
-| --- | --- | :---: | :---: |
-| 1 | Half | `███···` | `···███` |
-| 2 | One third | `██····` | `····██` |
-| 3 | Full | `██████` | `██████` |
-| 4 | Two thirds | `████··` | `··████` |
-| 5 | Half again | `███···` | `···███` |
+| Press | Window position | Width | Height |
+| --- | --- | --- | --- |
+| ← | Left half | ½ | Full |
+| ↑ | Top-left quarter | ½ | ½ |
+| ↑ | Top third of the left half | ½ | ⅓ |
+| ↑ | Left half again | ½ | Full |
+| ↑ | Top two thirds of the left half | ½ | ⅔ |
+| ← | Top two thirds of the left third | ⅓ | ⅔ |
 
-Full width fills the same usable area as **Return**, leaving room for the menu bar and Dock. The window stays on the desktop. If an app is in native full screen, exit full screen before tiling.
+Changing to the opposite arrow starts that axis at half. There's no time limit between presses. The same rules apply to menu commands and custom shortcuts.
 
-Changing direction, tiling a different window, or moving or resizing the window yourself starts the next cycle at half. **↑**, **↓** and **Return** always apply their own layout and reset the cycle.
+If the window is floating or off the grid, the first arrow gives you a clean half-screen tile. Left and Right use the full usable height. Up and Down use the full usable width. When you switch windows or move one manually, Tiles starts a fresh cycle and keeps the other dimension if the window still fits the grid.
+
+**Return** fills both dimensions, leaving room for the menu bar and Dock. If an app is in native full screen, exit full screen before tiling.
 
 ## Privacy and security
 
@@ -43,7 +47,7 @@ Tiles uses the macOS Accessibility API to move and resize windows in other apps.
 
 - **Windows.** When you tile a Mail window, for example, Tiles [checks its position, size and full-screen state](Sources/Tiles/Window.swift). It changes only the position and size. It doesn't read the window title, subject line or message. It doesn't take screenshots.
 - **Keyboard.** Tiles [registers your shortcuts with macOS](Sources/Tiles/Shortcuts.swift). macOS tells Tiles when you press one. The [shortcut editor](Sources/Tiles/ShortcutWindow.swift) listens for a new combination only while you're recording one in that window.
-- **Storage.** Tiles saves your shortcuts and **Show in Dock** preference on your Mac. It keeps the [last horizontal placement](Sources/Tiles/main.swift) in memory for cycling and forgets it when you quit.
+- **Storage.** Tiles saves your shortcuts and **Show in Dock** preference on your Mac. It keeps the [last window placement](Sources/Tiles/main.swift) in memory for cycling and forgets it when you quit. macOS manages the login item.
 - **Network.** [The app](Sources/Tiles) makes no network requests and has [no third-party dependencies](Package.swift).
 
 You can [limit or revoke access](#manage-window-access) at any time. Tiles doesn't request Full Disk Access.
@@ -60,7 +64,11 @@ just run
 
 This builds, signs and opens `build/Tiles.app`. On later launches, open that app directly or run `just launch` to reuse the current build.
 
-Look for three panes with a T-shaped gap in the menu bar. Click them to try a layout, open the permission pane or quit. **Show in Dock** adds Tiles to the Dock and Command-Tab switcher. It starts off and remembers your choice. Tiles doesn't add itself to login items.
+Look for three panes with a T-shaped gap in the menu bar. Click them to try a layout, open the permission pane or quit. **Show in Dock** adds Tiles to the Dock and Command-Tab switcher. It starts off and remembers your choice.
+
+### Launch at Login
+
+Choose **Tiles → Launch at Login** to start Tiles when you sign in. Choose it again to turn it off. Tiles only registers itself when you ask. If macOS needs approval, Tiles opens the Login Items pane in System Settings. The checkmark reflects the current [macOS login item](https://developer.apple.com/documentation/servicemanagement/smappservice/mainapp) each time you open the menu.
 
 ### Change a shortcut
 
@@ -103,16 +111,13 @@ macOS uses a [designated requirement](https://developer.apple.com/documentation/
 
 ## Roadmap
 
-- **Undo a tile.** Restore the window’s original position and size with a configurable shortcut, initially **⌃⌥⌫**. One undo should reverse the entire width cycle.
-- **Choose what a repeat does.** Offer double-tap to restore or fixed halves as alternatives to cycling.
-- **Start at login.** Add an opt-in setting so Tiles is ready after a restart.
 - **Preview a move.** Briefly highlight the destination rectangle. Make the preview optional.
 - **Adjust spacing.** Set a gap between tiled windows, including zero for edge-to-edge layouts.
 - **Collect preferences.** Give General, Shortcuts and About a shared native settings window.
 
 ### Sharing Tiles
 
-The [standalone repository](https://github.com/radoshi/tiles) is the home of the source code. For a downloadable release, sign with Developer ID, notarize the app, package it in a DMG and build a small landing page with animated examples of width cycling.
+The [standalone repository](https://github.com/radoshi/tiles) is the home of the source code. For a downloadable release, sign with Developer ID, notarize the app, package it in a DMG and build a small landing page with animated examples of combining arrows.
 
 ## Read the code by following a keypress
 
@@ -121,9 +126,9 @@ Open `Package.swift` in Xcode, or use any text editor. Start with [Layout.swift]
 1. [main.swift](Sources/Tiles/main.swift) starts AppKit's event loop. When launch finishes, the delegate builds the menu and registers the shortcuts. The app can now wait for events.
 2. [Shortcuts.swift](Sources/Tiles/Shortcuts.swift) asks macOS to send an event for each specific combination. [Shortcut.swift](Sources/Tiles/Shortcut.swift) turns each key and its modifiers into a numeric ID. Tiles looks up the action assigned to that ID. Menu clicks already know the action, so both routes end up in `apply`.
 3. [Window.swift](Sources/Tiles/Window.swift) asks the frontmost app for its focused window. macOS checks permission as each request arrives. A `guard` states what must be true to keep going. If a check fails, `throw` sends a problem back to the `catch` blocks in `apply`.
-4. `Display.usableArea` in [Layout.swift](Sources/Tiles/Layout.swift) converts display coordinates and picks the display. `Window.move` compares the window, edge, usable area and current frame with the last placement. If all four match, `TileWidth.next` advances the cycle. Otherwise it starts at half. Remembering the edge tells Tiles which way to go after full width.
-5. `Tile.frame` calculates the rectangle for the chosen width. On a 1,441-point display, the right half starts 720 points from the left and gets the remaining 721 points. Swift's `.right` is shorthand for `Tile.right` when the type is clear.
-6. Back in `Window.move`, the app sends size and position requests through `write`. Some apps snap to text columns or enforce a minimum size. Tiles uses the size the app accepted to line up the right or bottom edge, then remembers the final frame for horizontal cycling.
+4. `Display.usableArea` in [Layout.swift](Sources/Tiles/Layout.swift) converts display coordinates and picks the display. `Window.move` reuses the last layout if the window, usable area and frame still match.
+5. `Layout.apply` advances the horizontal cycle for **→**. It takes the new width and horizontal position from `Tile.frame` and keeps a tiled window's height and vertical position. On a 1,441-point display, the right half starts 720 points from the left and gets the remaining 721 points.
+6. Back in `Window.move`, the app sends size and position requests through `write`. Some apps snap to text columns or enforce a minimum size. Tiles uses the size the app accepted to line up the right or bottom edge, then remembers the final frame for both cycles.
 
 [ShortcutWindow.swift](Sources/Tiles/ShortcutWindow.swift) records a combination while the editor is focused. It uses ordinary window events and the shortcuts Tiles already owns, with no global keyboard monitor. When you edit a shortcut, `Shortcuts.commit` registers new keys before releasing old ones. If registration fails, it releases any new claims and keeps the current bindings. After a successful change it saves the bindings in `UserDefaults`.
 

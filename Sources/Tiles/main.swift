@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 
 // Swift starts here. AppKit keeps the event loop running and calls the
 // delegate when the app finishes launching. No timers or background polling.
@@ -16,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let access = NSMenuItem(title: "Window Access…", action: #selector(openAccess), keyEquivalent: "")
     private let reveal = NSMenuItem(title: "Show Tiles in Finder", action: #selector(showInFinder), keyEquivalent: "")
     private let dock = NSMenuItem(title: "Show in Dock", action: #selector(toggleDock), keyEquivalent: "")
+    private let login = NSMenuItem(title: "Launch at Login", action: #selector(toggleLogin), keyEquivalent: "")
     private let shortcuts = Shortcuts()
     private var rows: [Tile: NSMenuItem] = [:]
     private var editor: ShortcutWindow?
@@ -43,6 +45,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(reveal)
         dock.target = self
         menu.addItem(dock)
+        login.target = self
+        menu.addItem(login)
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Tiles", action: #selector(NSApplication.terminate), keyEquivalent: "q")
         item.menu = menu
@@ -115,9 +119,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.button?.toolTip = warning ?? "Tiles"
     }
 
-    // Recheck when opening the menu so the checkmark follows changes
-    // in System Settings without running a background timer.
+    // Someone can change either setting outside Tiles. Read the current
+    // values whenever the menu opens, without running a background timer.
     func menuNeedsUpdate(_ menu: NSMenu) {
+        let status = SMAppService.mainApp.status
+        login.state = status == .enabled ? .on : .off
+        login.title = status == .requiresApproval ? "Launch at Login (Needs Approval)…" : "Launch at Login"
         let previous = access.state
         updateAccess(prompt: false)
         if previous != access.state { showStatus() }
@@ -143,6 +150,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard NSApp.setActivationPolicy(visible ? .regular : .accessory) else { return }
         dock.state = visible ? .on : .off
         UserDefaults.standard.set(visible, forKey: "showInDock")
+    }
+
+    // macOS owns this setting. Register Tiles itself only on a menu click.
+    @objc private func toggleLogin() {
+        let service = SMAppService.mainApp
+        let status = service.status
+        do {
+            if status == .enabled {
+                try service.unregister()
+            } else if status != .requiresApproval {
+                try service.register()
+            }
+        } catch {
+            if service.status != .requiresApproval {
+                showStatus("Couldn’t change Launch at Login • Check Login Items")
+                return
+            }
+        }
+        showStatus()
+        if service.status == .requiresApproval {
+            SMAppService.openSystemSettingsLoginItems()
+        }
     }
 
     @objc private func openAccess() {
