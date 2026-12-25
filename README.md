@@ -43,6 +43,8 @@ If the window is floating or off the grid, the first arrow gives you a clean hal
 
 ## Privacy and security
 
+Open **Tiles → About Tiles…** to see the version, build and current access level. **Window Access…** opens System Settings. **View Source** opens this project's Swift files on GitHub in your browser. The [About window](Sources/Tiles/AboutWindow.swift) checks permission without prompting and refreshes when you return.
+
 Tiles uses the macOS Accessibility API to move and resize windows in other apps. The [System & App Protection Override warning](https://support.apple.com/en-us/149699) describes everything that permission allows, including access to sensitive data and the ability to monitor typing.
 
 - **Windows.** When you tile a Mail window, for example, Tiles [checks its position, size and full-screen state](Sources/Tiles/Window.swift). It changes only the position and size. It doesn't read the window title, subject line or message. It doesn't take screenshots.

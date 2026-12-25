@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let shortcuts = Shortcuts()
     private var rows: [Tile: NSMenuItem] = [:]
     private var editor: ShortcutWindow?
+    private lazy var about = AboutWindow(accessItem: access)
     private var lastPlacement: Window.Placement?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -48,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         login.target = self
         menu.addItem(login)
         menu.addItem(.separator())
+        menu.addItem(withTitle: "About Tiles…", action: #selector(showAbout), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Quit Tiles", action: #selector(NSApplication.terminate), keyEquivalent: "q")
         item.menu = menu
 
@@ -56,6 +58,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         updateAccess(prompt: true)
         refreshShortcuts()
+    }
+
+    @objc private func showAbout() {
+        NSApp.activate()
+        about.makeKeyAndOrderFront(nil)
     }
 
     @objc private func editShortcuts() {
@@ -90,6 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func apply(_ tile: Tile) {
+        guard !(NSApp.keyWindow is AboutWindow) else { return }
         do {
             lastPlacement = try Window.tileFrontWindow(tile, after: lastPlacement)
             if access.state == .off { updateAccess(prompt: false) }
