@@ -1,31 +1,55 @@
-# Use an ad hoc signature for local use unless you set SIGN_IDENTITY.
-identity := env("SIGN_IDENTITY", "-")
 app := "build/Tiles.app"
 
 # Swift builds an executable. Finder needs an app bundle with its icon and Info.plist.
 build: icon
     #!/bin/sh
     set -eu
+    # Use the sole valid Apple Development certificate in the login
+    # keychain. A fingerprint selects it even if an expired certificate
+    # has the same name. The private key stays in Keychain.
+    identity="${SIGN_IDENTITY:-}"
+    if [ -z "$identity" ]; then
+        candidates=$(security find-identity -v -p codesigning | awk '/"Apple Development: / {print $2}' | sort -u)
+        # Each fingerprint is one word. Don't guess between teams.
+        set -- $candidates
+        if [ "$#" -ne 1 ]; then
+            echo "Found $# valid Apple Development identities. Expected one." >&2
+            echo "Create one in Xcode or set SIGN_IDENTITY to a valid certificate fingerprint." >&2
+            exit 1
+        fi
+        identity="$1"
+    fi
+    if [ "$identity" = "-" ]; then
+        echo "Ad hoc signing would tie window access to a single build. Use Apple Development." >&2
+        exit 1
+    fi
+
     swift build -c release
 
-    # macOS remembers a code requirement, not just the app's name or path.
-    # For an ad hoc build this requirement contains the exact build's hash.
-    requirement() {
-        codesign -d -r- {{app}} 2>&1 | sed -n 's/^.*designated => //p'
+    # Sign a fresh bundle first. If Keychain access or signing fails,
+    # the working copy of Tiles is still intact.
+    stage=$(mktemp -d build/.signing.XXXXXX)
+    trap 'rm -rf "$stage"' EXIT
+    bundle="$stage/Tiles.app"
+    mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
+    cp Info.plist "$bundle/Contents/"
+    cp build/Tiles.icns "$bundle/Contents/Resources/"
+    cp .build/release/Tiles "$bundle/Contents/MacOS/"
+    codesign --force --options runtime --sign "$identity" "$bundle"
+    verify() {
+        codesign --verify --strict -R='anchor apple generic and identifier "com.radoshi.Tiles"' "$1"
     }
-    previous="$(requirement)"
+    verify "$bundle"
 
-    mkdir -p {{app}}/Contents/MacOS {{app}}/Contents/Resources
-    cp Info.plist {{app}}/Contents/
-    cp build/Tiles.icns {{app}}/Contents/Resources/
-    cp .build/release/Tiles {{app}}/Contents/MacOS/
-    codesign --force --options runtime --sign "{{identity}}" {{app}}
-    codesign --verify --strict {{app}}
-    touch {{app}}
-    if [ -n "$previous" ] && [ "$previous" != "$(requirement)" ]; then
+    # Check the new app against the same rule macOS saved for the old one.
+    previous=$(codesign -d -r- {{app}} 2>&1 | sed -n 's/^.*designated => //p')
+    if [ -n "$previous" ] && ! codesign --verify -R="$previous" "$bundle" 2>/dev/null; then
         echo "Tiles’ signing identity changed. Existing window access may no longer work." >&2
         echo "If so, run 'just access' and remove and re-add Tiles in System Settings." >&2
     fi
+    ditto "$bundle" {{app}}
+    verify {{app}}
+    touch {{app}}
 
 run: build launch
 

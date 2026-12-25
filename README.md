@@ -12,7 +12,7 @@ These are the defaults. Fill keeps the window on the desktop, clear of the visib
 
 ## Run it
 
-Use macOS 27.3 or later with the matching SDK, Swift and `just`. Quit Magnet or any app using the same shortcuts first. From this directory, run `just run`. It builds, signs and opens `build/Tiles.app`. On later launches, open that app directly or run `just launch` to reuse the current build.
+Use macOS 27.3 or later with the matching SDK, Swift, `just` and an Apple Development signing identity. Quit Magnet or any app using the same shortcuts first. From this directory, run `just run`. It builds, signs and opens `build/Tiles.app`. On later launches, open that app directly or run `just launch` to reuse the current build.
 
 Look for three panes with a T-shaped gap in the menu bar. Click them to try a layout, open the permission pane or quit. **Show in Dock** adds Tiles to the Dock and Command-Tab switcher. It starts off and remembers your choice. Tiles doesn't add itself to login items.
 
@@ -45,7 +45,13 @@ Open the Tiles menu to read the message behind the **!**. If **Window Access…*
 2. Remove the old Tiles entry with **−** and add the selected `build/Tiles.app` with **+**. Review the access request above. This leaves your shortcut choices intact.
 3. Reopen the Tiles menu to refresh the checkmark. Try a shortcut on a resizable Finder window.
 
-With ad hoc signing, macOS identifies Tiles by a hash of the signed build. The build script warns when its [designated requirement](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements) changes. For ongoing development, use the same Apple Development signing identity across builds. List available identities with `security find-identity -v -p codesigning` and set `SIGN_IDENTITY` before running `just build`.
+### How signing works
+
+macOS uses a [designated requirement](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements) to recognize an app across updates. The old ad hoc signature identified a single build by its hash. Switching to Apple Development may require one fresh approval. After that, the build checks each update against the previous app’s requirement and warns if the new signature no longer matches.
+
+- Run `security find-identity -v -p codesigning` to see usable signing identities. If you need one, open **Xcode → Settings → Apple Accounts**, select your team and use **Manage Certificates → + → Apple Development**.
+- The build automatically uses the only valid Apple Development identity. If there are several, set `SIGN_IDENTITY` in your shell to the fingerprint of the one you want. Use the same identity across builds. The private key stays in Keychain.
+- The build stops if it can’t select a certificate, and rejects ad hoc signing. It signs and verifies a temporary app before updating `build/Tiles.app`, then verifies the installed copy too.
 
 ## Read the code by following a keypress
 
@@ -67,4 +73,4 @@ Open `Package.swift` in Xcode, or use any text editor. Start with [Layout.swift]
 
 - `just test` runs [shortcut tests](Tests/TilesTests/ShortcutTests.swift), [layout tests](Tests/TilesTests/LayoutTests.swift) and [a window test](Tests/TilesTests/WindowTests.swift). The latter needs a logged-in desktop. It moves its own invisible window through nine placements.
 - Quit Tiles before changing the build. `just build` creates the app without opening it. `just run` builds and opens it. Use the app bundle for permission testing so macOS sees the bundle identifier in [Info.plist](Info.plist).
-- [The build recipe](justfile) uses a local ad hoc signature by default. After a code change, macOS may ask you to grant access again. To use an installed signing identity, set `SIGN_IDENTITY` to its name before building. Public distribution would be a separate signing and notarization step.
+- [The build recipe](justfile) signs for local development. Public distribution would be a separate Developer ID signing and notarization step.
