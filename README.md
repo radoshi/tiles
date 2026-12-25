@@ -2,19 +2,24 @@
 
 # Tiles
 
-Tiles is a macOS menu bar app for arranging windows with five keyboard shortcuts. Press an arrow shortcut once to take half the screen. Repeat the left or right shortcut to change the width while keeping the same edge.
+Tiles is a macOS menu bar app for arranging windows with five keyboard shortcuts. Press an arrow shortcut once to take half the screen.
 
 Built with Astra. Written in Swift using native macOS frameworks, with no third-party libraries.
 
 [Build and run](#run-it) · [Roadmap](#roadmap) · [Code walkthrough](#read-the-code-by-following-a-keypress) · [BSD 2-Clause License](LICENSE)
+
+## Features
+
+- **[Privacy and security](#privacy-and-security).** Tiles works offline. It sends no data over the network, collects no analytics, and doesn't log your keystrokes.
+- **[Custom shortcuts](#change-a-shortcut).** Change or clear any of the five defaults below.
+- **[Width cycling](#cycle-window-widths).** Repeat a left or right shortcut to cycle through ½ → ⅓ → full → ⅔.
+- **Multiple displays.** Tiles keeps the window on its current display. If it spans two, Tiles uses the one containing more of the window.
 
 | Hold Control + Option and press | Result |
 | --- | --- |
 | ← or → | Tile left or right and cycle widths |
 | ↑ or ↓ | Top or bottom half |
 | Return or keypad Enter | Fill the usable area |
-
-You can [change any shortcut](#change-a-shortcut). Tiles keeps the window on its current display. If a window crosses two displays, Tiles uses the one containing more of the window.
 
 ## Cycle window widths
 
@@ -31,6 +36,17 @@ Hold **Control + Option** and tap **←** repeatedly, or use **→** to keep the
 Full width fills the same usable area as **Return**, leaving room for the menu bar and Dock. The window stays on the desktop. After a full-width step, the next press gives you two thirds on the edge you chose.
 
 Changing direction, tiling a different window, or moving or resizing the window yourself starts the next cycle at half. **↑**, **↓** and **Return** always apply their own layout and reset the cycle.
+
+## Privacy and security
+
+Tiles uses the macOS Accessibility API to move and resize windows in other apps. The [System & App Protection Override warning](https://support.apple.com/en-us/149699) describes everything that permission allows, including access to sensitive data and the ability to monitor typing.
+
+- **Windows.** When you tile a Mail window, for example, Tiles [checks its position, size and full-screen state](Sources/Tiles/Window.swift). It changes only the position and size. It doesn't read the window title, subject line or message. It doesn't take screenshots.
+- **Keyboard.** Tiles [registers your shortcuts with macOS](Sources/Tiles/Shortcuts.swift). macOS tells Tiles when you press one. The [shortcut editor](Sources/Tiles/ShortcutWindow.swift) listens for a new combination only while you're recording one in that window.
+- **Storage.** Tiles saves your shortcuts and **Show in Dock** preference on your Mac. It keeps the [last horizontal placement](Sources/Tiles/main.swift) in memory for cycling and forgets it when you quit.
+- **Network.** [The app](Sources/Tiles) makes no network requests and has [no third-party dependencies](Package.swift).
+
+You can [limit or revoke access](#manage-window-access) at any time. Tiles doesn't request Full Disk Access.
 
 ## Run it
 
@@ -57,13 +73,15 @@ Open **Tiles → Keyboard Shortcuts…**. Click the shortcut beside an action, t
 
 Tiles registers physical keys. A global shortcut can take precedence over a command in another app. If macOS rejects a new shortcut, the previous one keeps working. Some system shortcuts may never reach the recorder. If a warning appears next to a binding at launch, quit the conflicting app and record the combination again.
 
-### Give Tiles access to all apps
+### Manage window access
 
 1. Click **Tiles → Window Access…**. It opens **System Settings → Privacy & Security → System & App Protection Override** directly. A checkmark beside **Window Access…** means Tiles already has all-app access.
-2. Enable Tiles if listed. If it's missing, click **+** and look for **Tiles** under **Recently Requested**. You can also use **Tiles → Show Tiles in Finder** to locate the app bundle. If an existing entry only grants limited access, you may need to remove it and add it again.
-3. For all-app access, choose **Override System Protections** and review the warnings. If you agree, confirm **Allow System & App Protection Override** and authenticate in macOS. Reopen the Tiles menu to check the result.
+2. Enable Tiles if listed. If it's missing, click **+** and look for **Tiles** under **Recently Requested**. You can also use **Tiles → Show Tiles in Finder** to locate the app bundle.
+3. Choose the [level of access](https://support.apple.com/en-us/149699) you want.
+   - **Selected apps.** If macOS offers **Choose Apps**, you can limit Tiles to specific apps. With limited access, the all-apps checkmark stays off and Tiles shows **!**.
+   - **All apps.** Choose **Override System Protections** and review the warnings. If you agree, confirm **Allow System & App Protection Override** and authenticate in macOS. Reopen the Tiles menu to check the result.
 
-[Apple explains the scope of the override](https://support.apple.com/en-us/149699). It grants the ability to control your Mac and access sensitive data. Tiles uses it only when you invoke a layout, reading attributes of the focused window and writing its position and size. It has no network code, keyboard monitor, or Full Disk Access request.
+To revoke access, return to the same settings pane and turn off Tiles. To switch from limited access to all apps, you may need to remove Tiles and add it again.
 
 An exclamation mark in the bottom-right pane means there's a message at the top of the menu. Some windows enforce a minimum size or snap to text columns. Exit native full screen before tiling.
 
