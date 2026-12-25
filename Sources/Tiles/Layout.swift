@@ -2,7 +2,7 @@ import Foundation
 
 // A Swift enum lists all the possible choices. The compiler checks that
 // the switch below handles every one, even if you add another later.
-enum Tile {
+enum Tile: String, CaseIterable, Codable {
     case left, right, top, bottom, fill
 
     // These rectangles use Accessibility coordinates. The origin is at

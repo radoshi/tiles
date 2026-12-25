@@ -1,59 +1,116 @@
 import AppKit
 import Carbon.HIToolbox
 
-// The menu and the global keyboard shortcuts share this one table.
-// Carbon uses hardware key codes. AppKit uses characters to draw the
-// shortcuts on the right side of the menu.
-struct Shortcut {
-    let tile: Tile
-    let title: String
-    let code: Int
-    let character: Int
-
-    static let all = [
-        Shortcut(tile: .left,   title: "Left Half",   code: kVK_LeftArrow,  character: NSLeftArrowFunctionKey),
-        Shortcut(tile: .right,  title: "Right Half",  code: kVK_RightArrow, character: NSRightArrowFunctionKey),
-        Shortcut(tile: .top,    title: "Top Half",    code: kVK_UpArrow,    character: NSUpArrowFunctionKey),
-        Shortcut(tile: .bottom, title: "Bottom Half", code: kVK_DownArrow,  character: NSDownArrowFunctionKey),
-        Shortcut(tile: .fill,   title: "Fill",        code: kVK_Return,     character: NSCarriageReturnCharacter)
-    ]
-
-    // Carbon is an older macOS API. RegisterEventHotKey lets us subscribe
-    // to specific combinations without observing the rest of your typing.
+// Own all global registrations on the main thread. Each registration
+// returns a handle we can give back to macOS when its shortcut changes.
+@MainActor
+final class Shortcuts {
     private static let signature: UInt32 = 0x54494C45  // "TILE" in ASCII
+    private let store: UserDefaults
+    private let storageKey = "keyboardShortcuts"
+    private var active: [UInt32: [EventHotKeyRef]] = [:]
+    private(set) var bindings: [Tile: Shortcut]
 
-    @MainActor
-    static func register() -> [String] {
-        var eventType = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),
-                                      eventKind: UInt32(kEventHotKeyPressed))
-        let target = GetApplicationEventTarget()
-        guard InstallEventHandler(target, handleKey, 1, &eventType, nil, nil) == noErr else {
-            return ["All shortcuts"]
+    init(store: UserDefaults = .standard) {
+        self.store = store
+        // Codable lets Swift save the entire set in one preferences entry.
+        // A missing action in a saved set means the user cleared it.
+        if let data = store.data(forKey: storageKey),
+           let saved = try? JSONDecoder().decode([Tile: Shortcut].self, from: data),
+           saved.values.allSatisfy(\.isValid),
+           Set(saved.values.map(\.id)).count == saved.count {
+            bindings = saved
+        } else {
+            bindings = Shortcut.defaults
         }
-
-        var failures: [String] = []
-        for shortcut in all {
-            // The ID comes back to us in handleKey. Both Enter keys do Fill.
-            let id = EventHotKeyID(signature: signature, id: UInt32(shortcut.code))
-            let keys = shortcut.tile == .fill ? [shortcut.code, kVK_ANSI_KeypadEnter] : [shortcut.code]
-            for key in keys {
-                var ref: EventHotKeyRef?
-                let status = RegisterEventHotKey(
-                    UInt32(key), UInt32(controlKey | optionKey), id, target,
-                    OptionBits(kEventHotKeyExclusive), &ref
-                )
-                if status != noErr {
-                    failures.append(key == kVK_ANSI_KeypadEnter ? "Keypad Enter" : shortcut.title)
-                }
-                // macOS releases the registration automatically when Tiles quits.
-            }
-        }
-        return failures
     }
 
-    // Carbon calls this function on the app's main event loop. The Swift
-    // compiler can't see that guarantee through the C callback, so we make
-    // it explicit before touching AppKit.
+    func start() {
+        var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),
+                                 eventKind: UInt32(kEventHotKeyPressed))
+        let result = InstallEventHandler(GetApplicationEventTarget(), Self.handleKey, 1, &type, nil, nil)
+        guard result == noErr else { return }
+        // One unavailable key at launch shouldn't disable the rest.
+        for shortcut in bindings.values { _ = register(shortcut) }
+    }
+
+    var conflicts: [Tile] {
+        Tile.allCases.filter { tile in
+            guard let shortcut = bindings[tile] else { return false }
+            return active[shortcut.id] == nil
+        }
+    }
+
+    func owner(of id: UInt32) -> Tile? {
+        bindings.first { $0.value.id == id }?.key
+    }
+
+    enum Problem: Error, Equatable {
+        case invalid, duplicate(Tile), unavailable(Tile)
+    }
+
+    // Passing nil removes a binding. The menu action stays available.
+    func set(_ shortcut: Shortcut?, for tile: Tile) throws {
+        if let shortcut {
+            guard shortcut.isValid else { throw Problem.invalid }
+            if let other = owner(of: shortcut.id), other != tile {
+                throw Problem.duplicate(other)
+            }
+        }
+        var updated = bindings
+        updated[tile] = shortcut
+        try commit(updated, changing: [tile])
+    }
+
+    func restoreDefaults() throws {
+        try commit(Shortcut.defaults, changing: Tile.allCases)
+    }
+
+    private func commit(_ updated: [Tile: Shortcut], changing tiles: [Tile]) throws {
+        let data = try JSONEncoder().encode(updated)
+        // Claim new keys before releasing old ones. If any claim fails,
+        // undo only the new claims, including a partially completed reset.
+        for tile in tiles {
+            if let shortcut = updated[tile], !register(shortcut) {
+                releaseUnused(keeping: bindings)
+                throw Problem.unavailable(tile)
+            }
+        }
+        releaseUnused(keeping: updated)
+        bindings = updated
+        store.set(data, forKey: storageKey)
+    }
+
+    private func releaseUnused(keeping wanted: [Tile: Shortcut]) {
+        let keep = Set(wanted.values.map(\.id))
+        for id in Set(active.keys).subtracting(keep) {
+            for ref in active.removeValue(forKey: id) ?? [] { UnregisterEventHotKey(ref) }
+        }
+    }
+
+    private func register(_ shortcut: Shortcut) -> Bool {
+        if active[shortcut.id] != nil { return true }
+        let id = EventHotKeyID(signature: Self.signature, id: shortcut.id)
+        let keys = shortcut.code == kVK_Return ? [kVK_Return, kVK_ANSI_KeypadEnter] : [shortcut.code]
+        var refs: [EventHotKeyRef] = []
+        for key in keys {
+            var ref: EventHotKeyRef?
+            let status = RegisterEventHotKey(
+                UInt32(key), shortcut.carbonModifiers, id, GetApplicationEventTarget(),
+                OptionBits(kEventHotKeyExclusive), &ref
+            )
+            guard status == noErr, let ref else {
+                for previous in refs { UnregisterEventHotKey(previous) }
+                return false
+            }
+            refs.append(ref)
+        }
+        active[shortcut.id] = refs
+        return true
+    }
+
+    // Carbon delivers just the combinations we registered. The callback
+    // runs on the main event loop, where it's safe to use AppKit.
     private static let handleKey: EventHandlerUPP = { _, event, _ in
         var id = EventHotKeyID()
         let result = GetEventParameter(
@@ -61,8 +118,8 @@ struct Shortcut {
             nil, MemoryLayout<EventHotKeyID>.size, nil, &id
         )
         guard result == noErr, id.signature == signature else { return OSStatus(eventNotHandledErr) }
-        let code = Int(id.id)
-        MainActor.assumeIsolated { appDelegate.apply(code) }
+        let key = id.id
+        MainActor.assumeIsolated { appDelegate.hotKeyPressed(key) }
         return noErr
     }
 }

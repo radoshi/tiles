@@ -16,21 +16,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let access = NSMenuItem(title: "Window Access…", action: #selector(openAccess), keyEquivalent: "")
     private let reveal = NSMenuItem(title: "Show Tiles in Finder", action: #selector(showInFinder), keyEquivalent: "")
     private let dock = NSMenuItem(title: "Show in Dock", action: #selector(toggleDock), keyEquivalent: "")
-    private var conflicts: [String] = []
+    private let shortcuts = Shortcuts()
+    private var rows: [Tile: NSMenuItem] = [:]
+    private var editor: ShortcutWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
         menu.addItem(message)
-        for shortcut in Shortcut.all {
-            // Each row holds the hardware key code in its integer tag.
-            // #selector names the method AppKit will call on the target.
-            let key = String(UnicodeScalar(shortcut.character)!)
-            let row = menu.addItem(withTitle: shortcut.title, action: #selector(choose), keyEquivalent: key)
-            row.keyEquivalentModifierMask = [.control, .option]
-            row.tag = shortcut.code
+        for (index, tile) in Tile.allCases.enumerated() {
+            // A menu click always identifies an action, even if the user
+            // changed or cleared its keyboard shortcut.
+            let row = menu.addItem(withTitle: tile.title, action: #selector(choose), keyEquivalent: "")
+            row.tag = index
             row.target = self
+            rows[tile] = row
         }
         menu.addItem(.separator())
+        menu.addItem(withTitle: "Keyboard Shortcuts…", action: #selector(editShortcuts), keyEquivalent: "").target = self
         menu.delegate = self
         access.target = self
         reveal.target = self
@@ -45,20 +47,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if UserDefaults.standard.bool(forKey: "showInDock") {
             setDockVisible(true)
         }
-        conflicts = Shortcut.register()
+        shortcuts.start()
         updateAccess(prompt: true)
+        refreshShortcuts()
+    }
+
+    @objc private func editShortcuts() {
+        if editor == nil {
+            editor = ShortcutWindow(shortcuts: shortcuts) { [weak self] in
+                self?.refreshShortcuts()
+            }
+        }
+        editor?.show()
+    }
+
+    private func refreshShortcuts() {
+        for (tile, row) in rows {
+            let shortcut = shortcuts.bindings[tile]
+            row.keyEquivalent = shortcut?.character ?? ""
+            row.keyEquivalentModifierMask = shortcut?.modifiers ?? []
+        }
         showStatus()
     }
 
-    // Menu clicks and keyboard presses take the same path from here.
     @objc private func choose(_ sender: NSMenuItem) {
-        apply(sender.tag)
+        apply(Tile.allCases[sender.tag])
     }
 
-    func apply(_ code: Int) {
-        guard let shortcut = Shortcut.all.first(where: { $0.code == code }) else { return }
+    func hotKeyPressed(_ id: UInt32) {
+        guard let tile = shortcuts.owner(of: id) else { return }
+        if let editor, editor.isKeyWindow {
+            editor.accept(shortcuts.bindings[tile])
+        } else {
+            apply(tile)
+        }
+    }
+
+    private func apply(_ tile: Tile) {
         do {
-            try Window.tileFrontWindow(shortcut.tile)
+            try Window.tileFrontWindow(tile)
             if access.state == .off { updateAccess(prompt: false) }
             showStatus()
         } catch Window.Problem.permission {
@@ -74,6 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // Show problems in the menu bar without stealing keyboard focus.
     private func showStatus(_ problem: String? = nil) {
+        let conflicts = shortcuts.conflicts.map(\.title)
         let conflict = conflicts.isEmpty ? nil : "Shortcuts in use: " + conflicts.joined(separator: ", ")
         let setup = access.state == .on ? nil : "Enable Tiles in Window Access…"
         let warning = problem ?? conflict ?? setup
