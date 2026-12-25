@@ -12,23 +12,25 @@ struct Window {
         case permission, noWindow, fullScreen, cannotResize
     }
 
-    // Ask about just the app in front when the shortcut was pressed.
-    // macOS can prompt asynchronously. The first press may only ask for
-    // access, so the next press checks again instead of caching a decision.
+    // AXIsProcessTrusted() can be true with just one app allowed. Use
+    // the all-apps target to request access at launch and to check it
+    // silently when the user opens Window Access.
+    @MainActor
+    static func hasAccessToAllApps(prompt: Bool) -> Bool {
+        let options: [String: Any] = [
+            kAXTrustedCheckOptionTargetBundleIdentifier as String: kAXTrustedCheckTargetAllApplications,
+            kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: prompt
+        ]
+        return AXIsProcessTrustedWithOptions(options as CFDictionary)
+    }
+
+    // Only touch the window in front. macOS checks permission on each
+    // read and write, so we don't need a list of approved apps.
     @MainActor
     static func tileFrontWindow(_ tile: Tile) throws {
         guard let app = NSWorkspace.shared.frontmostApplication,
-              let bundleID = app.bundleIdentifier,
               app.processIdentifier != ProcessInfo.processInfo.processIdentifier
         else { throw Problem.noWindow }
-
-        let options: [String: Any] = [
-            kAXTrustedCheckOptionTargetBundleIdentifier as String: bundleID,
-            kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true
-        ]
-        guard AXIsProcessTrustedWithOptions(options as CFDictionary) else {
-            throw Problem.permission
-        }
 
         let application = AXUIElementCreateApplication(app.processIdentifier)
         let window = try focused(in: application)

@@ -16,13 +16,13 @@ Use macOS 27.3 or later with the matching SDK, Swift and `just`. Quit Magnet or 
 
 Look for a rectangle divided in two in the menu bar. Click it to try a layout, review access instructions or quit. Tiles has no Dock icon and doesn't add itself to login items.
 
-### Give Tiles access to one app
+### Give Tiles access to all apps
 
-1. Focus a resizable window, such as a Finder window. Press **Control + Option + ←**.
-2. If macOS asks, allow Tiles to control that app. If there's no prompt, open **System Settings → Privacy & Security → System & App Protection Override**. Add Tiles with **+** or edit its existing entry. Use **Choose Apps** and select Finder. You can find the build via **Tiles → Window Access… → Show Tiles in Finder**.
-3. Switch back to Finder and press the shortcut again. Try **Control + Option + Return** to fill the desktop. Add other apps as needed.
+1. Tiles requests access to all apps at launch. If there's no prompt, open **System Settings → Privacy & Security → System & App Protection Override**. Click **+** and select Tiles. If an existing entry only allows selected apps, remove it with **−** and add it again. Find the local build via **Tiles → Window Access… → Show Tiles in Finder**.
+2. Choose **Bypass System Protections** and review the warnings. If you accept them, confirm **Allow System & App Protection Override** and authenticate in macOS.
+3. Check **Tiles → Window Access…** to see whether macOS reports all-app access. Try **Control + Option + ←** in Finder, then **Control + Option + Return** in a different app.
 
-The [per-app setting](https://support.apple.com/en-us/149699) limits which apps Tiles can control. It still grants meaningful power inside those apps. Tiles asks macOS about only the frontmost app each time you use a command. The code reads window attributes and writes position and size. It has no network code, keyboard monitor, or Full Disk Access request.
+[Apple explains the scope of the override](https://support.apple.com/en-us/149699). It grants the ability to control your Mac and access sensitive data. Tiles uses it only when you invoke a layout, reading attributes of the focused window and writing its position and size. It has no network code, keyboard monitor, or Full Disk Access request.
 
 A triangle in the menu bar means there's a message at the top of the menu. If a shortcut is taken, quit the conflicting app and relaunch Tiles. Some windows enforce a minimum size or snap to text columns. Exit native full screen before tiling.
 
@@ -32,7 +32,7 @@ Open `Package.swift` in Xcode, or use any text editor. Start with [Layout.swift]
 
 1. [main.swift](Sources/Tiles/main.swift) starts AppKit's event loop. When launch finishes, the delegate builds the menu and registers the shortcuts. The app can now wait for events.
 2. [Shortcuts.swift](Sources/Tiles/Shortcuts.swift) asks macOS to send an event for each specific combination. The event carries a number identifying the key. The same number is stored on the corresponding menu item, so both routes end up in `apply`.
-3. [Window.swift](Sources/Tiles/Window.swift) checks access to the frontmost app and asks for its focused window. A `guard` states what must be true to keep going. If a check fails, `throw` sends a problem back to the `catch` blocks in `apply`.
+3. [Window.swift](Sources/Tiles/Window.swift) asks the frontmost app for its focused window. macOS checks permission as each request arrives. A `guard` states what must be true to keep going. If a check fails, `throw` sends a problem back to the `catch` blocks in `apply`.
 4. [Layout.swift](Sources/Tiles/Layout.swift) converts display coordinates, picks the display, then cuts its usable rectangle in two. On a 1,441-point display, the right half starts 720 points from the left and gets the remaining 721 points. Swift's `.right` is shorthand for `Tile.right` when the type is clear.
 5. Back in `Window.move`, the app sends size and position requests. You can see the exact calls in `write`. This is the only function that changes another app's window.
 

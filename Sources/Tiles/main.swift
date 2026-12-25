@@ -33,7 +33,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.menu = menu
 
         conflicts = Shortcut.register()
-        showStatus()
+        // macOS prompts asynchronously. A successful shortcut clears
+        // the reminder once the user has approved access.
+        let allowed = Window.hasAccessToAllApps(prompt: true)
+        showStatus(allowed ? nil : "Set up all apps in Window Access…")
     }
 
     // Menu clicks and keyboard presses take the same path from here.
@@ -70,11 +73,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func showAccess() {
         let alert = NSAlert()
-        alert.messageText = "Choose which apps Tiles can resize"
-        alert.informativeText = """
-        Go to System Settings → Privacy & Security → System & App Protection Override. Click +, add Tiles, then select Choose Apps.
+        if Window.hasAccessToAllApps(prompt: false) {
+            showStatus()
+            alert.messageText = "Tiles has access to all apps"
+            alert.informativeText = "Use Control + Option with an arrow key or Return in any resizable window."
+            alert.runModal()
+            return
+        }
 
-        Pick the apps you want to tile. Switch back to one of their windows and try the shortcut again.
+        alert.messageText = "Allow Tiles to control all apps"
+        alert.informativeText = """
+        Go to System Settings → Privacy & Security → System & App Protection Override. Click + and select Tiles. If Tiles has limited access, remove it and add it again.
+
+        Choose Bypass System Protections and review the warnings. This grants broad control of your Mac. Tiles only uses it to read and adjust the focused window.
         """
         alert.addButton(withTitle: "Open System Settings")
         alert.addButton(withTitle: "Show Tiles in Finder")
