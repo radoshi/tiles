@@ -75,7 +75,7 @@ private let primary = Display(
     let area = CGRect(x: -1210, y: 32, width: 1200, height: 900)
     var layout = Layout()
     var window = area
-    for (width, height) in [(600, 450), (400, 300), (1200, 900), (800, 600), (600, 450)] {
+    for (width, height) in [(600, 450), (400, 900), (1200, 450), (800, 900), (600, 450)] {
         let oldHeight = window.height
         window = layout.apply(.right, to: window, in: area)
         #expect(window.width == CGFloat(width) && window.height == oldHeight)

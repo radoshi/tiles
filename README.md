@@ -12,14 +12,14 @@ Built with Astra. Written in Swift using native macOS frameworks, with no third-
 
 - **[Privacy and security](#privacy-and-security).** Tiles works offline. It sends no data over the network, collects no analytics, and doesn't log your keystrokes.
 - **[Custom shortcuts](#change-a-shortcut).** Change or clear any of the five defaults below.
-- **[Independent width and height](#combine-arrows).** Repeat any arrow to cycle through ½ → ⅓ → full → ⅔. Combine arrows for corners.
+- **[Independent width and height](#combine-arrows).** Left and Right cycle through ½ → ⅓ → full → ⅔ width. Up and Down toggle between half and full height.
 - **Multiple displays.** Tiles keeps the window on its current display. If it spans two, Tiles uses the one containing more of the window.
 - **[Launch at Login](#launch-at-login).** Choose whether Tiles starts when you sign in.
 
 | Hold Control + Option and press | Result |
 | --- | --- |
 | ← or → | Change width and keep the left or right edge |
-| ↑ or ↓ | Change height and keep the top or bottom edge |
+| ↑ or ↓ | Take the top or bottom half, then press again for full height |
 | Return or keypad Enter | Fill the usable area and reset both cycles |
 
 ## Combine arrows
@@ -30,10 +30,10 @@ Width and height cycle independently. From a filled window, hold **Control + Opt
 | --- | --- | --- | --- |
 | ← | Left half | ½ | Full |
 | ↑ | Top-left quarter | ½ | ½ |
-| ↑ | Top third of the left half | ½ | ⅓ |
 | ↑ | Left half again | ½ | Full |
-| ↑ | Top two thirds of the left half | ½ | ⅔ |
-| ← | Top two thirds of the left third | ⅓ | ⅔ |
+| ← | Left third | ⅓ | Full |
+| ↓ | Bottom half of the left third | ⅓ | ½ |
+| ↓ | Left third again | ⅓ | Full |
 
 Changing to the opposite arrow starts that axis at half. There's no time limit between presses. The same rules apply to menu commands and custom shortcuts.
 

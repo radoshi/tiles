@@ -47,11 +47,10 @@ func tileOurOwnWindow() throws {
 
     for edge in [Tile.top, .bottom, .left, .right] {
         try press(.fill)
-        try press(edge)
-        try press(edge, expecting: .third)
-        try press(edge, expecting: .full)
-        try press(edge, expecting: .twoThirds)
-        try press(edge)
+        let cycle: [TileFraction] = edge.isHorizontal
+            ? [.half, .third, .full, .twoThirds, .half]
+            : [.half, .full, .half]
+        for fraction in cycle { try press(edge, expecting: fraction) }
     }
 
     // Changing direction at full width starts the other edge at half.
@@ -79,7 +78,7 @@ func tileOurOwnWindow() throws {
     try press(.left)
     try press(.top, in: Tile.left.frame(in: area))
     try press(.left, expecting: .third, in: Tile.top.frame(in: area))
-    try press(.top, expecting: .third, in: Tile.left.frame(in: area, fraction: .third))
+    try press(.top, expecting: .full, in: Tile.left.frame(in: area, fraction: .third))
     try press(.fill)
     try press(.bottom)
     try press(.right, in: Tile.bottom.frame(in: area))

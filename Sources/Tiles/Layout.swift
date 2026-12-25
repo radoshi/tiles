@@ -1,17 +1,11 @@
 import CoreGraphics
 
-// Both axes follow the same sequence. Each arrow picks the edge to keep.
-enum TileFraction: CaseIterable {
+enum TileFraction {
     case half, third, full, twoThirds
 
-    var next: TileFraction {
-        switch self {
-        case .half:      .third
-        case .third:     .full
-        case .full:      .twoThirds
-        case .twoThirds: .half
-        }
-    }
+    // Use the same lists to cycle a window and to recognize existing tiles.
+    static let widths: [TileFraction] = [.half, .third, .full, .twoThirds]
+    static let heights: [TileFraction] = [.half, .full]
 
     // Split on whole points. The right or bottom half gets any odd point,
     // and a third plus the opposite two thirds always fit together.
@@ -49,8 +43,8 @@ enum Tile: String, CaseIterable, Codable {
 // A horizontal press leaves the vertical cycle alone, and vice versa.
 // Remembering the edge matters even when a cycle reaches full size.
 struct Layout {
-    private var horizontal: (edge: Tile, fraction: TileFraction)?
-    private var vertical: (edge: Tile, fraction: TileFraction)?
+    private var horizontal: (edge: Tile, step: Int)?
+    private var vertical: (edge: Tile, step: Int)?
 
     // "mutating" lets this method remember the next step in each cycle.
     mutating func apply(_ tile: Tile, to window: CGRect, in area: CGRect) -> CGRect {
@@ -59,33 +53,33 @@ struct Layout {
             return area
         }
         let last = tile.isHorizontal ? horizontal : vertical
-        var fraction = TileFraction.half
-        if let last, last.edge == tile { fraction = last.fraction.next }
+        let sizes = tile.isHorizontal ? TileFraction.widths : TileFraction.heights
+        // A new edge starts at half. The remainder (%) wraps back to step zero.
+        var step = 0
+        if let last, last.edge == tile { step = (last.step + 1) % sizes.count }
 
         // Preserve an existing tile, including the size an app actually
         // accepted. A floating window starts with a clean half-screen tile.
         let tracked = horizontal != nil || vertical != nil
         let base = tracked || Self.isTiled(window, in: area) ? window : area
-        let strip = tile.frame(in: area, fraction: fraction)
+        let strip = tile.frame(in: area, fraction: sizes[step])
         if tile.isHorizontal {
-            horizontal = (tile, fraction)
+            horizontal = (tile, step)
             return CGRect(x: strip.minX, y: base.minY, width: strip.width, height: base.height)
         }
-        vertical = (tile, fraction)
+        vertical = (tile, step)
         return CGRect(x: base.minX, y: strip.minY, width: base.width, height: strip.height)
     }
 
     // Recognize a tile after switching windows or relaunching. Both axes
     // must line up with a screen edge and have a size Tiles would produce.
     private static func isTiled(_ window: CGRect, in area: CGRect) -> Bool {
-        func fits(offset: CGFloat, length: CGFloat, total: CGFloat) -> Bool {
+        func fits(_ sizes: [TileFraction], offset: CGFloat, length: CGFloat, total: CGFloat) -> Bool {
             guard offset == 0 || offset + length == total else { return false }
-            return TileFraction.allCases.contains {
-                $0.length(of: total, fromEnd: offset != 0) == length
-            }
+            return sizes.contains { $0.length(of: total, fromEnd: offset != 0) == length }
         }
-        return fits(offset: window.minX - area.minX, length: window.width, total: area.width)
-            && fits(offset: window.minY - area.minY, length: window.height, total: area.height)
+        return fits(TileFraction.widths, offset: window.minX - area.minX, length: window.width, total: area.width)
+            && fits(TileFraction.heights, offset: window.minY - area.minY, length: window.height, total: area.height)
     }
 }
 
