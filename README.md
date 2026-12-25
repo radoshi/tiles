@@ -12,7 +12,7 @@ These are the defaults. Fill keeps the window on the desktop, clear of the visib
 
 ## Run it
 
-Use macOS 27.3 or later with the matching SDK, Swift and `just`. Quit Magnet or any app using the same shortcuts first. From this directory, run `just run`. It builds, signs and opens `build/Tiles.app`. On later launches, open that app directly.
+Use macOS 27.3 or later with the matching SDK, Swift and `just`. Quit Magnet or any app using the same shortcuts first. From this directory, run `just run`. It builds, signs and opens `build/Tiles.app`. On later launches, open that app directly or run `just launch` to reuse the current build.
 
 Look for three panes with a T-shaped gap in the menu bar. Click them to try a layout, open the permission pane or quit. **Show in Dock** adds Tiles to the Dock and Command-Tab switcher. It starts off and remembers your choice. Tiles doesn't add itself to login items.
 
@@ -36,6 +36,16 @@ Tiles registers physical keys. A global shortcut can take precedence over a comm
 [Apple explains the scope of the override](https://support.apple.com/en-us/149699). It grants the ability to control your Mac and access sensitive data. Tiles uses it only when you invoke a layout, reading attributes of the focused window and writing its position and size. It has no network code, keyboard monitor, or Full Disk Access request.
 
 An exclamation mark in the bottom-right pane means there's a message at the top of the menu. Some windows enforce a minimum size or snap to text columns. Exit native full screen before tiling.
+
+### If shortcuts stop working after a rebuild
+
+Open the Tiles menu to read the message behind the **!**. If **Window Access…** is unchecked even though Tiles appears enabled in System Settings, the permission may still refer to an older build. Restarting leaves that permission unchanged.
+
+1. Run `just access` from this directory. It verifies the existing build, selects it in Finder and opens System & App Protection Override. It doesn't change permissions or rebuild the app.
+2. Remove the old Tiles entry with **−** and add the selected `build/Tiles.app` with **+**. Review the access request above. This leaves your shortcut choices intact.
+3. Reopen the Tiles menu to refresh the checkmark. Try a shortcut on a resizable Finder window.
+
+With ad hoc signing, macOS identifies Tiles by a hash of the signed build. The build script warns when its [designated requirement](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements) changes. For ongoing development, use the same Apple Development signing identity across builds. List available identities with `security find-identity -v -p codesigning` and set `SIGN_IDENTITY` before running `just build`.
 
 ## Read the code by following a keypress
 
