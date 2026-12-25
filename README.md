@@ -1,0 +1,43 @@
+# Tiles
+
+A menu bar app for moving the focused window with one hand on the modifiers and the other on the arrow keys. Built with Swift and macOS frameworks, with no third-party libraries.
+
+| Hold Control + Option and press | Result |
+| --- | --- |
+| ← or → | Left or right half |
+| ↑ or ↓ | Top or bottom half |
+| Return or keypad Enter | Fill the usable area |
+
+Fill keeps the window on the desktop, clear of the visible menu bar and Dock. Repeating the same shortcut keeps the same layout. If a window crosses two displays, Tiles uses the one containing more of the window.
+
+## Run it
+
+Use macOS 27.3 or later with the matching SDK, Swift and `just`. Quit Magnet or any app using the same shortcuts first. From this directory, run `just run`. It builds, signs and opens `build/Tiles.app`. On later launches, open that app directly.
+
+Look for a rectangle divided in two in the menu bar. Click it to try a layout, review access instructions or quit. Tiles has no Dock icon and doesn't add itself to login items.
+
+### Give Tiles access to one app
+
+1. Focus a resizable window, such as a Finder window. Press **Control + Option + ←**.
+2. If macOS asks, allow Tiles to control that app. If there's no prompt, open **System Settings → Privacy & Security → System & App Protection Override**. Add Tiles with **+** or edit its existing entry. Use **Choose Apps** and select Finder. You can find the build via **Tiles → Window Access… → Show Tiles in Finder**.
+3. Switch back to Finder and press the shortcut again. Try **Control + Option + Return** to fill the desktop. Add other apps as needed.
+
+The [per-app setting](https://support.apple.com/en-us/149699) limits which apps Tiles can control. It still grants meaningful power inside those apps. Tiles asks macOS about only the frontmost app each time you use a command. The code reads window attributes and writes position and size. It has no network code, keyboard monitor, or Full Disk Access request.
+
+A triangle in the menu bar means there's a message at the top of the menu. If a shortcut is taken, quit the conflicting app and relaunch Tiles. Some windows enforce a minimum size or snap to text columns. Exit native full screen before tiling.
+
+## Read the code by following a keypress
+
+Open `Package.swift` in Xcode, or use any text editor. Start with [Layout.swift](Sources/Tiles/Layout.swift) for the geometry. Then follow **Control + Option + →** through the app.
+
+1. [main.swift](Sources/Tiles/main.swift) starts AppKit's event loop. When launch finishes, the delegate builds the menu and registers the shortcuts. The app can now wait for events.
+2. [Shortcuts.swift](Sources/Tiles/Shortcuts.swift) asks macOS to send an event for each specific combination. The event carries a number identifying the key. The same number is stored on the corresponding menu item, so both routes end up in `apply`.
+3. [Window.swift](Sources/Tiles/Window.swift) checks access to the frontmost app and asks for its focused window. A `guard` states what must be true to keep going. If a check fails, `throw` sends a problem back to the `catch` blocks in `apply`.
+4. [Layout.swift](Sources/Tiles/Layout.swift) converts display coordinates, picks the display, then cuts its usable rectangle in two. On a 1,441-point display, the right half starts 720 points from the left and gets the remaining 721 points. Swift's `.right` is shorthand for `Tile.right` when the type is clear.
+5. Back in `Window.move`, the app sends size and position requests. You can see the exact calls in `write`. This is the only function that changes another app's window.
+
+## Test and rebuild
+
+- `just test` runs [layout tests](Tests/TilesTests/LayoutTests.swift) and [a window test](Tests/TilesTests/WindowTests.swift). The latter needs a logged-in desktop. It moves its own invisible window through nine placements.
+- Quit Tiles before changing the build. `just build` creates the app without opening it. `just run` builds and opens it. Use the app bundle for permission testing so macOS sees the bundle identifier in [Info.plist](Info.plist).
+- [The build recipe](justfile) uses a local ad hoc signature by default. After a code change, macOS may ask you to grant access again. To use an installed signing identity, set `SIGN_IDENTITY` to its name before building. Public distribution would be a separate signing and notarization step.

@@ -1,0 +1,108 @@
+import AppKit
+// The older AX header declares its prompt key as a mutable C variable.
+@preconcurrency import ApplicationServices
+
+// AX is Apple's abbreviation for Accessibility. An AXUIElement is a handle
+// to something owned by another process, like an app or one of its windows.
+// Each read or write below sends a message to that process.
+struct Window {
+    let element: AXUIElement
+
+    enum Problem: Error {
+        case permission, noWindow, fullScreen, cannotResize
+    }
+
+    // Ask about just the app in front when the shortcut was pressed.
+    // macOS can prompt asynchronously. The first press may only ask for
+    // access, so the next press checks again instead of caching a decision.
+    @MainActor
+    static func tileFrontWindow(_ tile: Tile) throws {
+        guard let app = NSWorkspace.shared.frontmostApplication,
+              let bundleID = app.bundleIdentifier,
+              app.processIdentifier != ProcessInfo.processInfo.processIdentifier
+        else { throw Problem.noWindow }
+
+        let options: [String: Any] = [
+            kAXTrustedCheckOptionTargetBundleIdentifier as String: bundleID,
+            kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true
+        ]
+        guard AXIsProcessTrustedWithOptions(options as CFDictionary) else {
+            throw Problem.permission
+        }
+
+        let application = AXUIElementCreateApplication(app.processIdentifier)
+        let window = try focused(in: application)
+        let displays = NSScreen.screens.map {
+            Display(frame: $0.frame, visibleFrame: $0.visibleFrame)
+        }
+        try window.move(to: tile, on: displays)
+    }
+
+    static func focused(in application: AXUIElement) throws -> Window {
+        let value = try read(kAXFocusedWindowAttribute, from: application)
+        // The C API returns a generic object. Check its type before telling
+        // Swift to treat it as a window handle with "as!".
+        guard CFGetTypeID(value) == AXUIElementGetTypeID() else { throw Problem.noWindow }
+        return Window(element: value as! AXUIElement)
+    }
+
+    func move(to tile: Tile, on displays: [Display]) throws {
+        // A window in macOS full screen lives in its own Space. Leave it alone.
+        if let fullScreen = try? Self.read("AXFullScreen", from: element),
+           fullScreen as? Bool == true {
+            throw Problem.fullScreen
+        }
+
+        let current = try frame()
+        guard let area = Display.usableArea(for: current, on: displays) else {
+            throw Problem.noWindow
+        }
+        let target = tile.frame(in: area)
+        if target == current { return }
+
+        // AX sets the size and the position separately. Shrink before
+        // sliding right or down, or macOS may keep a large window on screen
+        // by clamping its position. Reapply the size after moving in case
+        // the old position prevented the window from growing.
+        var size = target.size
+        var origin = target.origin
+        guard let newSize = AXValueCreate(.cgSize, &size),
+              let newPosition = AXValueCreate(.cgPoint, &origin)
+        else { throw Problem.cannotResize }
+
+        if current.size != size { try write(kAXSizeAttribute, newSize) }
+        if current.origin != origin {
+            try write(kAXPositionAttribute, newPosition)
+            if current.size != size { try write(kAXSizeAttribute, newSize) }
+        }
+    }
+
+    func frame() throws -> CGRect {
+        let position = try Self.read(kAXPositionAttribute, from: element)
+        let size = try Self.read(kAXSizeAttribute, from: element)
+        // AX stores points and sizes in little boxes called AXValues.
+        // An ampersand gives the C function a place to put the result.
+        var origin = CGPoint.zero
+        var dimensions = CGSize.zero
+        guard CFGetTypeID(position) == AXValueGetTypeID(),
+              CFGetTypeID(size) == AXValueGetTypeID(),
+              AXValueGetValue(position as! AXValue, .cgPoint, &origin),
+              AXValueGetValue(size as! AXValue, .cgSize, &dimensions)
+        else { throw Problem.noWindow }
+        return CGRect(origin: origin, size: dimensions)
+    }
+
+    private static func read(_ attribute: String, from object: AXUIElement) throws -> CFTypeRef {
+        var value: CFTypeRef?
+        let result = AXUIElementCopyAttributeValue(object, attribute as CFString, &value)
+        if result == .apiDisabled { throw Problem.permission }
+        guard result == .success, let value else { throw Problem.noWindow }
+        return value
+    }
+
+    private func write(_ attribute: String, _ value: AXValue) throws {
+        let result = AXUIElementSetAttributeValue(element, attribute as CFString, value)
+        if result == .apiDisabled { throw Problem.permission }
+        guard result == .success else { throw Problem.cannotResize }
+    }
+}
