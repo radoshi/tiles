@@ -2,17 +2,35 @@
 
 # Tiles
 
-Use five keyboard shortcuts to place the focused window on the left, right, top or bottom half of your screen, or fill the desktop. Tiles lives in the macOS menu bar and uses Swift and native macOS frameworks, with no third-party libraries.
+Tiles is a macOS menu bar app for arranging windows with five keyboard shortcuts. Press an arrow shortcut once to take half the screen. Repeat the left or right shortcut to change the width while keeping the same edge.
+
+Built with Astra. Written in Swift using native macOS frameworks, with no third-party libraries.
+
+[Build and run](#run-it) · [Roadmap](#roadmap) · [Code walkthrough](#read-the-code-by-following-a-keypress) · [BSD 2-Clause License](LICENSE)
 
 | Hold Control + Option and press | Result |
 | --- | --- |
-| ← or → | Left or right half |
+| ← or → | Tile left or right and cycle widths |
 | ↑ or ↓ | Top or bottom half |
 | Return or keypad Enter | Fill the usable area |
 
-You can [change any shortcut](#change-a-shortcut). Fill keeps the window on the desktop, clear of the visible menu bar and Dock. Repeating the same shortcut keeps the same layout. If a window crosses two displays, Tiles uses the one containing more of the window.
+You can [change any shortcut](#change-a-shortcut). Tiles keeps the window on its current display. If a window crosses two displays, Tiles uses the one containing more of the window.
 
-[Build and run](#run-it) · [Roadmap](#roadmap) · [Code walkthrough](#read-the-code-by-following-a-keypress)
+## Cycle window widths
+
+Hold **Control + Option** and tap **←** repeatedly, or use **→** to keep the window against the right edge. There's no time limit between presses. The same cycle works with custom shortcuts and the **Tile Left** and **Tile Right** menu items.
+
+| Press | Width | ← Left | → Right |
+| --- | --- | :---: | :---: |
+| 1 | Half | `███···` | `···███` |
+| 2 | One third | `██····` | `····██` |
+| 3 | Full | `██████` | `██████` |
+| 4 | Two thirds | `████··` | `··████` |
+| 5 | Half again | `███···` | `···███` |
+
+Full width fills the same usable area as **Return**, leaving room for the menu bar and Dock. The window stays on the desktop. After a full-width step, the next press gives you two thirds on the edge you chose.
+
+Changing direction, tiling a different window, or moving or resizing the window yourself starts the next cycle at half. **↑**, **↓** and **Return** always apply their own layout and reset the cycle.
 
 ## Run it
 
@@ -67,23 +85,8 @@ macOS uses a [designated requirement](https://developer.apple.com/documentation/
 
 ## Roadmap
 
-### Next up — cycle window widths
-
-The idea is to press **⌃⌥←** repeatedly to give the same window more or less room without learning a new shortcut. **⌃⌥→** would mirror the sequence on the right. The chosen edge stays put.
-
-| Press | Width | Left edge | Right edge |
-| --- | --- | :---: | :---: |
-| 1 | Half | `███···` | `···███` |
-| 2 | Two thirds | `████··` | `··████` |
-| 3 | One third | `██····` | `····██` |
-| 4 | Half again | `███···` | `···███` |
-
-Today, repeating a shortcut keeps the same layout. The first version should work with custom shortcuts, leave other windows alone and keep the window on its current display. A manual resize or a change of direction should start a fresh cycle at half width.
-
-### Other ideas
-
 - **Undo a tile.** Restore the window’s original position and size with a configurable shortcut, initially **⌃⌥⌫**. One undo should reverse the entire width cycle.
-- **Choose what a repeat does.** Offer double-tap to restore as an alternative to cycling. Keep the current fixed-width behavior available too.
+- **Choose what a repeat does.** Offer double-tap to restore or fixed halves as alternatives to cycling.
 - **Start at login.** Add an opt-in setting so Tiles is ready after a restart.
 - **Explain access problems.** Distinguish a shortcut conflict from a missing permission and point to the action that fixes it.
 - **Preview a move.** Briefly highlight the destination rectangle. Make the preview optional.
@@ -101,8 +104,9 @@ Open `Package.swift` in Xcode, or use any text editor. Start with [Layout.swift]
 1. [main.swift](Sources/Tiles/main.swift) starts AppKit's event loop. When launch finishes, the delegate builds the menu and registers the shortcuts. The app can now wait for events.
 2. [Shortcuts.swift](Sources/Tiles/Shortcuts.swift) asks macOS to send an event for each specific combination. [Shortcut.swift](Sources/Tiles/Shortcut.swift) turns each key and its modifiers into a numeric ID. Tiles looks up the action assigned to that ID. Menu clicks already know the action, so both routes end up in `apply`.
 3. [Window.swift](Sources/Tiles/Window.swift) asks the frontmost app for its focused window. macOS checks permission as each request arrives. A `guard` states what must be true to keep going. If a check fails, `throw` sends a problem back to the `catch` blocks in `apply`.
-4. [Layout.swift](Sources/Tiles/Layout.swift) converts display coordinates, picks the display, then cuts its usable rectangle in two. On a 1,441-point display, the right half starts 720 points from the left and gets the remaining 721 points. Swift's `.right` is shorthand for `Tile.right` when the type is clear.
-5. Back in `Window.move`, the app sends size and position requests. You can see the exact calls in `write`. This is the only function that changes another app's window.
+4. `Display.usableArea` in [Layout.swift](Sources/Tiles/Layout.swift) converts display coordinates and picks the display. `Window.move` compares the window, edge, usable area and current frame with the last placement. If all four match, `TileWidth.next` advances the cycle. Otherwise it starts at half. Remembering the edge tells Tiles which way to go after full width.
+5. `Tile.frame` calculates the rectangle for the chosen width. On a 1,441-point display, the right half starts 720 points from the left and gets the remaining 721 points. Swift's `.right` is shorthand for `Tile.right` when the type is clear.
+6. Back in `Window.move`, the app sends size and position requests through `write`. For a horizontal tile, it remembers the size and position the app accepted. This lets cycling work even if the app snaps to text columns or enforces a minimum width.
 
 [ShortcutWindow.swift](Sources/Tiles/ShortcutWindow.swift) records a combination while the editor is focused. It uses ordinary window events and the shortcuts Tiles already owns, with no global keyboard monitor. When you edit a shortcut, `Shortcuts.commit` registers new keys before releasing old ones. If registration fails, it releases any new claims and keeps the current bindings. After a successful change it saves the bindings in `UserDefaults`.
 
@@ -112,6 +116,6 @@ Open `Package.swift` in Xcode, or use any text editor. Start with [Layout.swift]
 
 ## Test and rebuild
 
-- `just test` runs [shortcut tests](Tests/TilesTests/ShortcutTests.swift), [layout tests](Tests/TilesTests/LayoutTests.swift) and [a window test](Tests/TilesTests/WindowTests.swift). The latter needs a logged-in desktop. It moves its own invisible window through nine placements.
+- `just test` runs [shortcut tests](Tests/TilesTests/ShortcutTests.swift), [layout tests](Tests/TilesTests/LayoutTests.swift) and [a window test](Tests/TilesTests/WindowTests.swift). The window test needs a logged-in desktop. It uses two invisible windows of its own to check both cycles and what resets them.
 - Quit Tiles before changing the build. `just build` creates the app without opening it. `just run` builds and opens it. Use the app bundle for permission testing so macOS sees the bundle identifier in [Info.plist](Info.plist).
 - [The build recipe](justfile) signs for local development. Public distribution would be a separate Developer ID signing and notarization step.

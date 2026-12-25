@@ -33,7 +33,7 @@ build: icon
     bundle="$stage/Tiles.app"
     mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
     cp Info.plist "$bundle/Contents/"
-    cp build/Tiles.icns "$bundle/Contents/Resources/"
+    cp build/Tiles.icns LICENSE "$bundle/Contents/Resources/"
     cp .build/release/Tiles "$bundle/Contents/MacOS/"
     codesign --force --options runtime --sign "$identity" "$bundle"
     verify() {

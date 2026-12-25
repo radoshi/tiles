@@ -60,3 +60,27 @@ private let primary = Display(
 @Test func noDisplaysDuringReconfiguration() {
     #expect(Display.usableArea(for: .zero, on: []) == nil)
 }
+
+@Test func cycleWidthAndKeepTheChosenEdge() {
+    let area = CGRect(x: -1210, y: 32, width: 1200, height: 860)
+    var width = TileWidth.half
+    for length: CGFloat in [600, 400, 1200, 800, 600] {
+        let left = Tile.left.frame(in: area, width: width)
+        let right = Tile.right.frame(in: area, width: width)
+        #expect(left == CGRect(x: -1210, y: 32, width: length, height: 860))
+        #expect(right == CGRect(x: -10 - length, y: 32, width: length, height: 860))
+        width = width.next
+    }
+}
+
+@Test func complementaryThirdsFitUnevenDisplays() {
+    for length: CGFloat in [1440, 1441, 1442] {
+        let area = CGRect(x: 46, y: -1200, width: length, height: 1200)
+        for width in [TileWidth.third, .twoThirds] {
+            let left = Tile.left.frame(in: area, width: width)
+            let right = Tile.right.frame(in: area, width: width == .third ? .twoThirds : .third)
+            #expect(left.maxX == right.minX)
+            #expect(left.union(right) == area)
+        }
+    }
+}

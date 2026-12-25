@@ -6,8 +6,8 @@ import Carbon.HIToolbox
 extension Tile {
     var title: String {
         switch self {
-        case .left: "Left Half"
-        case .right: "Right Half"
+        case .left: "Tile Left"
+        case .right: "Tile Right"
         case .top: "Top Half"
         case .bottom: "Bottom Half"
         case .fill: "Fill"

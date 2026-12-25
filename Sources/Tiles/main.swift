@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let shortcuts = Shortcuts()
     private var rows: [Tile: NSMenuItem] = [:]
     private var editor: ShortcutWindow?
+    private var lastPlacement: Window.Placement?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
@@ -85,7 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func apply(_ tile: Tile) {
         do {
-            try Window.tileFrontWindow(tile)
+            lastPlacement = try Window.tileFrontWindow(tile, after: lastPlacement)
             if access.state == .off { updateAccess(prompt: false) }
             showStatus()
         } catch Window.Problem.permission {

@@ -8,6 +8,16 @@ import AppKit
 struct Window {
     let element: AXUIElement
 
+    // Remember just the last horizontal command. A full-width window
+    // alone can't tell us whether the user pressed Left, Right or Fill.
+    struct Placement {
+        let element: AXUIElement
+        let tile: Tile
+        let width: TileWidth
+        let area: CGRect
+        let frame: CGRect
+    }
+
     enum Problem: Error {
         case permission, noWindow, fullScreen, cannotResize
     }
@@ -27,7 +37,7 @@ struct Window {
     // Only touch the window in front. macOS checks permission on each
     // read and write, so we don't need a list of approved apps.
     @MainActor
-    static func tileFrontWindow(_ tile: Tile) throws {
+    static func tileFrontWindow(_ tile: Tile, after previous: Placement?) throws -> Placement? {
         guard let app = NSWorkspace.shared.frontmostApplication,
               app.processIdentifier != ProcessInfo.processInfo.processIdentifier
         else { throw Problem.noWindow }
@@ -37,7 +47,7 @@ struct Window {
         let displays = NSScreen.screens.map {
             Display(frame: $0.frame, visibleFrame: $0.visibleFrame)
         }
-        try window.move(to: tile, on: displays)
+        return try window.move(to: tile, on: displays, after: previous)
     }
 
     static func focused(in application: AXUIElement) throws -> Window {
@@ -48,7 +58,7 @@ struct Window {
         return Window(element: value as! AXUIElement)
     }
 
-    func move(to tile: Tile, on displays: [Display]) throws {
+    func move(to tile: Tile, on displays: [Display], after previous: Placement?) throws -> Placement? {
         // A window in macOS full screen lives in its own Space. Leave it alone.
         if let fullScreen = try? Self.read("AXFullScreen", from: element),
            fullScreen as? Bool == true {
@@ -59,9 +69,25 @@ struct Window {
         guard let area = Display.usableArea(for: current, on: displays) else {
             throw Problem.noWindow
         }
-        let target = tile.frame(in: area)
-        if target == current { return }
+        // Compare the underlying window handles, not the app name. Two
+        // windows from the same app can sit at exactly the same position.
+        var width = TileWidth.half
+        if let previous, CFEqual(previous.element, element),
+           previous.tile == tile, previous.area == area, previous.frame == current {
+            width = previous.width.next
+        }
 
+        let target = tile.frame(in: area, width: width)
+        if target != current { try setFrame(target, from: current) }
+        guard tile == .left || tile == .right else { return nil }
+
+        // Some apps snap to text columns or enforce a minimum width.
+        // Remember the size they accepted so the next press can advance.
+        let actual = target == current ? current : try frame()
+        return Placement(element: element, tile: tile, width: width, area: area, frame: actual)
+    }
+
+    private func setFrame(_ target: CGRect, from current: CGRect) throws {
         // AX sets the size and the position separately. Shrink before
         // sliding right or down, or macOS may keep a large window on screen
         // by clamping its position. Reapply the size after moving in case
