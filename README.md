@@ -14,7 +14,7 @@ Fill keeps the window on the desktop, clear of the visible menu bar and Dock. Re
 
 Use macOS 27.3 or later with the matching SDK, Swift and `just`. Quit Magnet or any app using the same shortcuts first. From this directory, run `just run`. It builds, signs and opens `build/Tiles.app`. On later launches, open that app directly.
 
-Look for a rectangle divided in two in the menu bar. Click it to try a layout, open the permission pane or quit. Tiles has no Dock icon and doesn't add itself to login items.
+Look for three panes with a T-shaped gap in the menu bar. Click them to try a layout, open the permission pane or quit. **Show in Dock** adds Tiles to the Dock and Command-Tab switcher. It starts off and remembers your choice. Tiles doesn't add itself to login items.
 
 ### Give Tiles access to all apps
 
@@ -24,7 +24,7 @@ Look for a rectangle divided in two in the menu bar. Click it to try a layout, o
 
 [Apple explains the scope of the override](https://support.apple.com/en-us/149699). It grants the ability to control your Mac and access sensitive data. Tiles uses it only when you invoke a layout, reading attributes of the focused window and writing its position and size. It has no network code, keyboard monitor, or Full Disk Access request.
 
-A triangle in the menu bar means there's a message at the top of the menu. If a shortcut is taken, quit the conflicting app and relaunch Tiles. Some windows enforce a minimum size or snap to text columns. Exit native full screen before tiling.
+An exclamation mark in the bottom-right pane means there's a message at the top of the menu. If a shortcut is taken, quit the conflicting app and relaunch Tiles. Some windows enforce a minimum size or snap to text columns. Exit native full screen before tiling.
 
 ## Read the code by following a keypress
 
@@ -35,6 +35,10 @@ Open `Package.swift` in Xcode, or use any text editor. Start with [Layout.swift]
 3. [Window.swift](Sources/Tiles/Window.swift) asks the frontmost app for its focused window. macOS checks permission as each request arrives. A `guard` states what must be true to keep going. If a check fails, `throw` sends a problem back to the `catch` blocks in `apply`.
 4. [Layout.swift](Sources/Tiles/Layout.swift) converts display coordinates, picks the display, then cuts its usable rectangle in two. On a 1,441-point display, the right half starts 720 points from the left and gets the remaining 721 points. Swift's `.right` is shorthand for `Tile.right` when the type is clear.
 5. Back in `Window.move`, the app sends size and position requests. You can see the exact calls in `write`. This is the only function that changes another app's window.
+
+## Icons
+
+[MenuIcon.swift](Sources/Tiles/MenuIcon.swift) redraws the three panes at 18 × 16 points. The template image follows the menu bar’s light or dark appearance. The build converts [the full-color artwork](Assets/Tiles.png) to a multi-resolution `.icns` file for Finder and the Dock using the built-in `sips` and `iconutil` tools.
 
 ## Test and rebuild
 

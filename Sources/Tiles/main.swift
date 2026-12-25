@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let message = NSMenuItem()
     private let access = NSMenuItem(title: "Window Access…", action: #selector(openAccess), keyEquivalent: "")
     private let reveal = NSMenuItem(title: "Show Tiles in Finder", action: #selector(showInFinder), keyEquivalent: "")
+    private let dock = NSMenuItem(title: "Show in Dock", action: #selector(toggleDock), keyEquivalent: "")
     private var conflicts: [String] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -35,9 +36,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         reveal.target = self
         menu.addItem(access)
         menu.addItem(reveal)
+        dock.target = self
+        menu.addItem(dock)
+        menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Tiles", action: #selector(NSApplication.terminate), keyEquivalent: "q")
         item.menu = menu
 
+        if UserDefaults.standard.bool(forKey: "showInDock") {
+            setDockVisible(true)
+        }
         conflicts = Shortcut.register()
         updateAccess(prompt: true)
         showStatus()
@@ -72,8 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let warning = problem ?? conflict ?? setup
         message.isHidden = warning == nil
         message.title = warning ?? ""
-        let symbol = warning == nil ? "rectangle.split.2x1" : "exclamationmark.triangle"
-        item.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Tiles")
+        item.button?.image = menuIcon(warning: warning != nil)
         item.button?.toolTip = warning ?? "Tiles"
     }
 
@@ -89,6 +95,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let allowed = Window.hasAccessToAllApps(prompt: prompt)
         access.state = allowed ? .on : .off
         reveal.isHidden = allowed
+    }
+
+    // AppKit calls a menu-bar-only app an accessory. Switching to a
+    // regular app adds its icon to the Dock and the Command-Tab switcher.
+    @objc private func toggleDock() {
+        setDockVisible(dock.state == .off)
+    }
+
+    private func setDockVisible(_ visible: Bool) {
+        guard NSApp.setActivationPolicy(visible ? .regular : .accessory) else { return }
+        dock.state = visible ? .on : .off
+        UserDefaults.standard.set(visible, forKey: "showInDock")
     }
 
     @objc private func openAccess() {
