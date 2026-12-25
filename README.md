@@ -1,6 +1,8 @@
+<img src="Assets/Tiles.png" width="96" height="96" alt="Tiles icon" align="right">
+
 # Tiles
 
-A menu bar app for moving the focused window with one hand on the modifiers and the other on the arrow keys. Built with Swift and macOS frameworks, with no third-party libraries.
+Use five keyboard shortcuts to place the focused window on the left, right, top or bottom half of your screen, or fill the desktop. Tiles lives in the macOS menu bar and uses Swift and native macOS frameworks, with no third-party libraries.
 
 | Hold Control + Option and press | Result |
 | --- | --- |
@@ -8,11 +10,21 @@ A menu bar app for moving the focused window with one hand on the modifiers and 
 | ↑ or ↓ | Top or bottom half |
 | Return or keypad Enter | Fill the usable area |
 
-These are the defaults. Fill keeps the window on the desktop, clear of the visible menu bar and Dock. Repeating the same shortcut keeps the same layout. If a window crosses two displays, Tiles uses the one containing more of the window.
+You can [change any shortcut](#change-a-shortcut). Fill keeps the window on the desktop, clear of the visible menu bar and Dock. Repeating the same shortcut keeps the same layout. If a window crosses two displays, Tiles uses the one containing more of the window.
+
+[Build and run](#run-it) · [Roadmap](#roadmap) · [Code walkthrough](#read-the-code-by-following-a-keypress)
 
 ## Run it
 
-Use macOS 27.3 or later with the matching SDK, Swift, `just` and an Apple Development signing identity. Quit Magnet or any app using the same shortcuts first. From this directory, run `just run`. It builds, signs and opens `build/Tiles.app`. On later launches, open that app directly or run `just launch` to reuse the current build.
+Use macOS 27.3 or later with the matching SDK, Swift, [just](https://github.com/casey/just) and an [Apple Development signing identity](#how-signing-works). Quit Magnet or any other app using the same shortcuts first.
+
+```sh
+git clone https://github.com/radoshi/tiles.git
+cd tiles
+just run
+```
+
+This builds, signs and opens `build/Tiles.app`. On later launches, open that app directly or run `just launch` to reuse the current build.
 
 Look for three panes with a T-shaped gap in the menu bar. Click them to try a layout, open the permission pane or quit. **Show in Dock** adds Tiles to the Dock and Command-Tab switcher. It starts off and remembers your choice. Tiles doesn't add itself to login items.
 
@@ -52,6 +64,35 @@ macOS uses a [designated requirement](https://developer.apple.com/documentation/
 - Run `security find-identity -v -p codesigning` to see usable signing identities. If you need one, open **Xcode → Settings → Apple Accounts**, select your team and use **Manage Certificates → + → Apple Development**.
 - The build automatically uses the only valid Apple Development identity. If there are several, set `SIGN_IDENTITY` in your shell to the fingerprint of the one you want. Use the same identity across builds. The private key stays in Keychain.
 - The build stops if it can’t select a certificate, and rejects ad hoc signing. It signs and verifies a temporary app before updating `build/Tiles.app`, then verifies the installed copy too.
+
+## Roadmap
+
+### Next up — cycle window widths
+
+The idea is to press **⌃⌥←** repeatedly to give the same window more or less room without learning a new shortcut. **⌃⌥→** would mirror the sequence on the right. The chosen edge stays put.
+
+| Press | Width | Left edge | Right edge |
+| --- | --- | :---: | :---: |
+| 1 | Half | `███···` | `···███` |
+| 2 | Two thirds | `████··` | `··████` |
+| 3 | One third | `██····` | `····██` |
+| 4 | Half again | `███···` | `···███` |
+
+Today, repeating a shortcut keeps the same layout. The first version should work with custom shortcuts, leave other windows alone and keep the window on its current display. A manual resize or a change of direction should start a fresh cycle at half width.
+
+### Other ideas
+
+- **Undo a tile.** Restore the window’s original position and size with a configurable shortcut, initially **⌃⌥⌫**. One undo should reverse the entire width cycle.
+- **Choose what a repeat does.** Offer double-tap to restore as an alternative to cycling. Keep the current fixed-width behavior available too.
+- **Start at login.** Add an opt-in setting so Tiles is ready after a restart.
+- **Explain access problems.** Distinguish a shortcut conflict from a missing permission and point to the action that fixes it.
+- **Preview a move.** Briefly highlight the destination rectangle. Make the preview optional.
+- **Adjust spacing.** Set a gap between tiled windows, including zero for edge-to-edge layouts.
+- **Collect preferences.** Give General, Shortcuts and About a shared native settings window.
+
+### Sharing Tiles
+
+The [standalone repository](https://github.com/radoshi/tiles) is the home of the source code. For a downloadable release, sign with Developer ID, notarize the app, package it in a DMG and build a small landing page with animated examples of width cycling.
 
 ## Read the code by following a keypress
 
