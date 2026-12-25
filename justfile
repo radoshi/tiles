@@ -29,7 +29,15 @@ build: icon
     # Sign a fresh bundle first. If Keychain access or signing fails,
     # the working copy of Tiles is still intact.
     stage=$(mktemp -d build/.signing.XXXXXX)
-    trap 'rm -rf "$stage"' EXIT
+    cleanup() {
+        # If installation or verification failed, put the old app back.
+        if [ "$?" -ne 0 ] && [ -d "$stage/previous.app" ]; then
+            if [ -d {{app}} ]; then mv {{app}} "$stage/rejected.app"; fi
+            mv "$stage/previous.app" {{app}}
+        fi
+        rm -rf "$stage"
+    }
+    trap cleanup EXIT
     bundle="$stage/Tiles.app"
     mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
     cp Info.plist "$bundle/Contents/"
@@ -47,7 +55,10 @@ build: icon
         echo "Tiles’ signing identity changed. Existing window access may no longer work." >&2
         echo "If so, run 'just access' and remove and re-add Tiles in System Settings." >&2
     fi
-    ditto "$bundle" {{app}}
+    # Merging folders leaves removed resources behind, breaking the signature.
+    # Both moves stay within build/ so each is a directory rename.
+    if [ -d {{app}} ]; then mv {{app}} "$stage/previous.app"; fi
+    mv "$bundle" {{app}}
     verify {{app}}
     touch {{app}}
 

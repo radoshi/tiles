@@ -8,8 +8,11 @@ final class Shortcuts {
     private static let signature: UInt32 = 0x54494C45  // "TILE" in ASCII
     private let store: UserDefaults
     private let storageKey = "keyboardShortcuts"
-    private var active: [UInt32: [EventHotKeyRef]] = [:]
+    // Bindings are the user's choices. Active contains only the shortcuts
+    // macOS actually granted to this running copy of Tiles.
     private(set) var bindings: [Tile: Shortcut]
+    private var active: [UInt32: [EventHotKeyRef]] = [:]
+    private(set) var isListening = false
 
     init(store: UserDefaults = .standard) {
         self.store = store
@@ -30,12 +33,14 @@ final class Shortcuts {
                                  eventKind: UInt32(kEventHotKeyPressed))
         let result = InstallEventHandler(GetApplicationEventTarget(), Self.handleKey, 1, &type, nil, nil)
         guard result == noErr else { return }
+        isListening = true
         // One unavailable key at launch shouldn't disable the rest.
         for shortcut in bindings.values { _ = register(shortcut) }
     }
 
     var conflicts: [Tile] {
-        Tile.allCases.filter { tile in
+        guard isListening else { return [] }
+        return Tile.allCases.filter { tile in
             guard let shortcut = bindings[tile] else { return false }
             return active[shortcut.id] == nil
         }
@@ -68,27 +73,28 @@ final class Shortcuts {
 
     private func commit(_ updated: [Tile: Shortcut], changing tiles: [Tile]) throws {
         let data = try JSONEncoder().encode(updated)
-        // Claim new keys before releasing old ones. If any claim fails,
-        // undo only the new claims, including a partially completed reset.
+        // Keep exactly the old registrations if a reset fails partway.
+        // A saved shortcut may have been unavailable at launch.
+        let before = Set(active.keys)
         for tile in tiles {
             if let shortcut = updated[tile], !register(shortcut) {
-                releaseUnused(keeping: bindings)
+                releaseUnused(keeping: before)
                 throw Problem.unavailable(tile)
             }
         }
-        releaseUnused(keeping: updated)
+        releaseUnused(keeping: Set(updated.values.map(\.id)))
         bindings = updated
         store.set(data, forKey: storageKey)
     }
 
-    private func releaseUnused(keeping wanted: [Tile: Shortcut]) {
-        let keep = Set(wanted.values.map(\.id))
+    private func releaseUnused(keeping keep: Set<UInt32>) {
         for id in Set(active.keys).subtracting(keep) {
             for ref in active.removeValue(forKey: id) ?? [] { UnregisterEventHotKey(ref) }
         }
     }
 
     private func register(_ shortcut: Shortcut) -> Bool {
+        guard isListening else { return false }
         if active[shortcut.id] != nil { return true }
         let id = EventHotKeyID(signature: Self.signature, id: shortcut.id)
         let keys = shortcut.code == kVK_Return ? [kVK_Return, kVK_ANSI_KeypadEnter] : [shortcut.code]
@@ -109,8 +115,8 @@ final class Shortcuts {
         return true
     }
 
-    // Carbon delivers just the combinations we registered. The callback
-    // runs on the main event loop, where it's safe to use AppKit.
+    // One app delegate owns the registrations for the life of the app.
+    // Carbon delivers the matching keys on AppKit's main event loop.
     private static let handleKey: EventHandlerUPP = { _, event, _ in
         var id = EventHotKeyID()
         let result = GetEventParameter(

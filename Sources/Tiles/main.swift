@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var lastPlacement: Window.Placement?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        shortcuts.start()
         let menu = NSMenu()
         menu.addItem(message)
         for (index, tile) in Tile.allCases.enumerated() {
@@ -33,7 +34,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             rows[tile] = row
         }
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Keyboard Shortcuts…", action: #selector(editShortcuts), keyEquivalent: "").target = self
+        let edit = shortcuts.isListening ? #selector(editShortcuts) : nil
+        menu.addItem(withTitle: "Keyboard Shortcuts…", action: edit, keyEquivalent: "").target = self
         menu.delegate = self
         access.target = self
         reveal.target = self
@@ -48,7 +50,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if UserDefaults.standard.bool(forKey: "showInDock") {
             setDockVisible(true)
         }
-        shortcuts.start()
         updateAccess(prompt: true)
         refreshShortcuts()
     }
@@ -90,7 +91,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if access.state == .off { updateAccess(prompt: false) }
             showStatus()
         } catch Window.Problem.permission {
-            showStatus("Permission needed • See Window Access…")
+            updateAccess(prompt: false)
+            showStatus("Access denied for this app • See Window Access…")
         } catch Window.Problem.noWindow {
             showStatus("No focused window")
         } catch Window.Problem.fullScreen {
@@ -104,8 +106,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func showStatus(_ problem: String? = nil) {
         let conflicts = shortcuts.conflicts.map(\.title)
         let conflict = conflicts.isEmpty ? nil : "Shortcuts in use: " + conflicts.joined(separator: ", ")
-        let setup = access.state == .on ? nil : "Enable Tiles in Window Access…"
-        let warning = problem ?? conflict ?? setup
+        let setup = access.state == .off ? "Enable Tiles in Window Access…" : nil
+        let startup = shortcuts.isListening ? nil : "Shortcuts failed to start • Restart Tiles"
+        let warning = problem ?? startup ?? conflict ?? setup
         message.isHidden = warning == nil
         message.title = warning ?? ""
         item.button?.image = menuIcon(warning: warning != nil)
@@ -121,9 +124,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func updateAccess(prompt: Bool) {
-        let allowed = Window.hasAccessToAllApps(prompt: prompt)
-        access.state = allowed ? .on : .off
-        reveal.isHidden = allowed
+        // AppKit draws a dash for selected apps and a checkmark for all.
+        switch Window.access(prompt: prompt) {
+        case .none:     access.state = .off
+        case .selected: access.state = .mixed
+        case .all:      access.state = .on
+        }
+        reveal.isHidden = access.state == .on
     }
 
     // AppKit calls a menu-bar-only app an accessory. Switching to a

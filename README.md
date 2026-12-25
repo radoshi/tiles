@@ -33,7 +33,7 @@ Hold **Control + Option** and tap **←** repeatedly, or use **→** to keep the
 | 4 | Two thirds | `████··` | `··████` |
 | 5 | Half again | `███···` | `···███` |
 
-Full width fills the same usable area as **Return**, leaving room for the menu bar and Dock. The window stays on the desktop. After a full-width step, the next press gives you two thirds on the edge you chose.
+Full width fills the same usable area as **Return**, leaving room for the menu bar and Dock. The window stays on the desktop. If an app is in native full screen, exit full screen before tiling.
 
 Changing direction, tiling a different window, or moving or resizing the window yourself starts the next cycle at half. **↑**, **↓** and **Return** always apply their own layout and reset the cycle.
 
@@ -71,23 +71,23 @@ Open **Tiles → Keyboard Shortcuts…**. Click the shortcut beside an action, t
 - To swap two shortcuts, clear one first. Return and keypad Enter share the same assignment.
 - Click **Restore Defaults** to bring back all five original shortcuts.
 
-Tiles registers physical keys. A global shortcut can take precedence over a command in another app. If macOS rejects a new shortcut, the previous one keeps working. Some system shortcuts may never reach the recorder. If a warning appears next to a binding at launch, quit the conflicting app and record the combination again.
+Tiles registers physical keys. A global shortcut can take precedence over a command in another app. If macOS rejects an edit or a reset, Tiles keeps your previous settings and active shortcuts. Some system shortcuts may never reach the recorder. If a warning appears next to a binding at launch, quit the conflicting app and record the combination again.
 
 ### Manage window access
 
-1. Click **Tiles → Window Access…**. It opens **System Settings → Privacy & Security → System & App Protection Override** directly. A checkmark beside **Window Access…** means Tiles already has all-app access.
+1. Click **Tiles → Window Access…**. It opens **System Settings → Privacy & Security → System & App Protection Override** directly. A dash beside **Window Access…** means selected apps are allowed. A checkmark means all apps are allowed.
 2. Enable Tiles if listed. If it's missing, click **+** and look for **Tiles** under **Recently Requested**. You can also use **Tiles → Show Tiles in Finder** to locate the app bundle.
 3. Choose the [level of access](https://support.apple.com/en-us/149699) you want.
-   - **Selected apps.** If macOS offers **Choose Apps**, you can limit Tiles to specific apps. With limited access, the all-apps checkmark stays off and Tiles shows **!**.
+   - **Selected apps.** If macOS offers **Choose Apps**, you can limit Tiles to specific apps. Tiles respects that choice on launch. If you try to tile an app outside that list, the menu shows an access warning.
    - **All apps.** Choose **Override System Protections** and review the warnings. If you agree, confirm **Allow System & App Protection Override** and authenticate in macOS. Reopen the Tiles menu to check the result.
 
 To revoke access, return to the same settings pane and turn off Tiles. To switch from limited access to all apps, you may need to remove Tiles and add it again.
 
-An exclamation mark in the bottom-right pane means there's a message at the top of the menu. Some windows enforce a minimum size or snap to text columns. Exit native full screen before tiling.
+An exclamation mark in the bottom-right pane means there's a message at the top of the menu. If shortcuts failed to start, you can still use the menu to tile windows. Restart Tiles to retry shortcut setup.
 
 ### If shortcuts stop working after a rebuild
 
-Open the Tiles menu to read the message behind the **!**. If **Window Access…** is unchecked even though Tiles appears enabled in System Settings, the permission may still refer to an older build. Restarting leaves that permission unchanged.
+Open the Tiles menu to read the message behind the **!**. If you see a dash beside **Window Access…**, check that the app you're tiling is allowed. If there's no mark even though Tiles appears enabled in System Settings, the permission may still refer to an older build. Restarting leaves that permission unchanged.
 
 1. Run `just access` from this directory. It verifies the existing build, selects it in Finder and opens System & App Protection Override. It doesn't change permissions or rebuild the app.
 2. Remove the old Tiles entry with **−** and add the selected `build/Tiles.app` with **+**. Review the access request above. This leaves your shortcut choices intact.
@@ -99,14 +99,13 @@ macOS uses a [designated requirement](https://developer.apple.com/documentation/
 
 - Run `security find-identity -v -p codesigning` to see usable signing identities. If you need one, open **Xcode → Settings → Apple Accounts**, select your team and use **Manage Certificates → + → Apple Development**.
 - The build automatically uses the only valid Apple Development identity. If there are several, set `SIGN_IDENTITY` in your shell to the fingerprint of the one you want. Use the same identity across builds. The private key stays in Keychain.
-- The build stops if it can’t select a certificate, and rejects ad hoc signing. It signs and verifies a temporary app before updating `build/Tiles.app`, then verifies the installed copy too.
+- The build stops if it can’t select a certificate, and rejects ad hoc signing. It signs and verifies a fresh app, replaces the whole bundle in `build/Tiles.app` and restores the previous copy if final verification fails.
 
 ## Roadmap
 
 - **Undo a tile.** Restore the window’s original position and size with a configurable shortcut, initially **⌃⌥⌫**. One undo should reverse the entire width cycle.
 - **Choose what a repeat does.** Offer double-tap to restore or fixed halves as alternatives to cycling.
 - **Start at login.** Add an opt-in setting so Tiles is ready after a restart.
-- **Explain access problems.** Distinguish a shortcut conflict from a missing permission and point to the action that fixes it.
 - **Preview a move.** Briefly highlight the destination rectangle. Make the preview optional.
 - **Adjust spacing.** Set a gap between tiled windows, including zero for edge-to-edge layouts.
 - **Collect preferences.** Give General, Shortcuts and About a shared native settings window.
@@ -124,7 +123,7 @@ Open `Package.swift` in Xcode, or use any text editor. Start with [Layout.swift]
 3. [Window.swift](Sources/Tiles/Window.swift) asks the frontmost app for its focused window. macOS checks permission as each request arrives. A `guard` states what must be true to keep going. If a check fails, `throw` sends a problem back to the `catch` blocks in `apply`.
 4. `Display.usableArea` in [Layout.swift](Sources/Tiles/Layout.swift) converts display coordinates and picks the display. `Window.move` compares the window, edge, usable area and current frame with the last placement. If all four match, `TileWidth.next` advances the cycle. Otherwise it starts at half. Remembering the edge tells Tiles which way to go after full width.
 5. `Tile.frame` calculates the rectangle for the chosen width. On a 1,441-point display, the right half starts 720 points from the left and gets the remaining 721 points. Swift's `.right` is shorthand for `Tile.right` when the type is clear.
-6. Back in `Window.move`, the app sends size and position requests through `write`. For a horizontal tile, it remembers the size and position the app accepted. This lets cycling work even if the app snaps to text columns or enforces a minimum width.
+6. Back in `Window.move`, the app sends size and position requests through `write`. Some apps snap to text columns or enforce a minimum size. Tiles uses the size the app accepted to line up the right or bottom edge, then remembers the final frame for horizontal cycling.
 
 [ShortcutWindow.swift](Sources/Tiles/ShortcutWindow.swift) records a combination while the editor is focused. It uses ordinary window events and the shortcuts Tiles already owns, with no global keyboard monitor. When you edit a shortcut, `Shortcuts.commit` registers new keys before releasing old ones. If registration fails, it releases any new claims and keeps the current bindings. After a successful change it saves the bindings in `UserDefaults`.
 

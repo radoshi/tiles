@@ -53,19 +53,27 @@ func tileOurOwnWindow() throws {
         try press(edge)
     }
 
-    // Changing direction, using Fill, or tiling vertically breaks the cycle.
+    // Changing direction at full width starts the other edge at half.
     try press(.left)
     try press(.left, expecting: .third)
     try press(.left, expecting: .full)
     try press(.right)
+
+    // This window can fit a half but can't shrink to a third.
+    testWindow.minSize.width = floor(area.width * 0.45)
+    previous = try window.move(to: .right, on: screens, after: previous)
+    let constrained = try window.frame()
+    #expect(constrained.width == testWindow.minSize.width)
+    #expect(constrained.maxX == area.maxX)
+    testWindow.minSize.width = 0
+    try press(.right, expecting: .full)
+
+    // Fill leaves the frame unchanged but must reset the cycle.
     try press(.fill)
     try press(.right)
     try press(.top)
-    try press(.top)
     try press(.bottom)
-    try press(.bottom)
-    try press(.fill)
-    try press(.fill)
+    #expect(previous == nil)
 
     try press(.left)
     testWindow.setFrame(initialFrame, display: false)

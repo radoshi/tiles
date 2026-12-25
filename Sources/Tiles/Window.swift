@@ -22,16 +22,19 @@ struct Window {
         case permission, noWindow, fullScreen, cannotResize
     }
 
-    // AXIsProcessTrusted() can be true with just one app allowed. Use
-    // the all-apps target to request access at launch and to check it
-    // silently when the user opens Window Access.
+    enum Access { case none, selected, all }
+
+    // The first check is true even for one allowed app. Ask separately
+    // about all apps, respecting a user's choice to limit access at launch.
     @MainActor
-    static func hasAccessToAllApps(prompt: Bool) -> Bool {
+    static func access(prompt: Bool) -> Access {
+        let hasAccess = AXIsProcessTrusted()
         let options: [String: Any] = [
             kAXTrustedCheckOptionTargetBundleIdentifier as String: kAXTrustedCheckTargetAllApplications,
-            kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: prompt
+            kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: prompt && !hasAccess
         ]
-        return AXIsProcessTrustedWithOptions(options as CFDictionary)
+        if AXIsProcessTrustedWithOptions(options as CFDictionary) { return .all }
+        return hasAccess ? .selected : .none
     }
 
     // Only touch the window in front. macOS checks permission on each
@@ -79,11 +82,20 @@ struct Window {
 
         let target = tile.frame(in: area, width: width)
         if target != current { try setFrame(target, from: current) }
-        guard tile == .left || tile == .right else { return nil }
+        if tile == .top || tile == .fill { return nil }
 
-        // Some apps snap to text columns or enforce a minimum width.
-        // Remember the size they accepted so the next press can advance.
-        let actual = target == current ? current : try frame()
+        // Apps can snap to text columns or enforce a minimum size. Align
+        // the chosen edge using the size the app actually accepted. If it
+        // can't fit at all, keep the top left corner within reach.
+        var actual = target == current ? current : try frame()
+        var aligned = actual
+        if tile == .right { aligned.origin.x = max(area.minX, area.maxX - actual.width) }
+        if tile == .bottom { aligned.origin.y = max(area.minY, area.maxY - actual.height) }
+        if aligned != actual {
+            try setFrame(aligned, from: actual)
+            actual = try frame()
+        }
+        if tile == .bottom { return nil }
         return Placement(element: element, tile: tile, width: width, area: area, frame: actual)
     }
 
