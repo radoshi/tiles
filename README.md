@@ -14,13 +14,13 @@ Fill keeps the window on the desktop, clear of the visible menu bar and Dock. Re
 
 Use macOS 27.3 or later with the matching SDK, Swift and `just`. Quit Magnet or any app using the same shortcuts first. From this directory, run `just run`. It builds, signs and opens `build/Tiles.app`. On later launches, open that app directly.
 
-Look for a rectangle divided in two in the menu bar. Click it to try a layout, review access instructions or quit. Tiles has no Dock icon and doesn't add itself to login items.
+Look for a rectangle divided in two in the menu bar. Click it to try a layout, open the permission pane or quit. Tiles has no Dock icon and doesn't add itself to login items.
 
 ### Give Tiles access to all apps
 
-1. Tiles requests access to all apps at launch. If there's no prompt, open **System Settings → Privacy & Security → System & App Protection Override**. Click **+** and select Tiles. If an existing entry only allows selected apps, remove it with **−** and add it again. Find the local build via **Tiles → Window Access… → Show Tiles in Finder**.
-2. Choose **Bypass System Protections** and review the warnings. If you accept them, confirm **Allow System & App Protection Override** and authenticate in macOS.
-3. Check **Tiles → Window Access…** to see whether macOS reports all-app access. Try **Control + Option + ←** in Finder, then **Control + Option + Return** in a different app.
+1. Click **Tiles → Window Access…**. It opens **System Settings → Privacy & Security → System & App Protection Override** directly. A checkmark beside **Window Access…** means Tiles already has all-app access.
+2. Enable Tiles if listed. If it's missing, click **+** and look for **Tiles** under **Recently Requested**. You can also use **Tiles → Show Tiles in Finder** to locate the app bundle. If an existing entry only grants limited access, you may need to remove it and add it again.
+3. For all-app access, choose **Override System Protections** and review the warnings. If you agree, confirm **Allow System & App Protection Override** and authenticate in macOS. Reopen the Tiles menu to check the result.
 
 [Apple explains the scope of the override](https://support.apple.com/en-us/149699). It grants the ability to control your Mac and access sensitive data. Tiles uses it only when you invoke a layout, reading attributes of the focused window and writing its position and size. It has no network code, keyboard monitor, or Full Disk Access request.
 

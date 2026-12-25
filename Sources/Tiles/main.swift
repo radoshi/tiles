@@ -9,10 +9,12 @@ app.run()
 
 // @MainActor keeps menu updates on the thread AppKit uses for the UI.
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // Keeping a reference to the status item keeps it in the menu bar.
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let message = NSMenuItem()
+    private let access = NSMenuItem(title: "Window Access…", action: #selector(openAccess), keyEquivalent: "")
+    private let reveal = NSMenuItem(title: "Show Tiles in Finder", action: #selector(showInFinder), keyEquivalent: "")
     private var conflicts: [String] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -28,15 +30,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             row.target = self
         }
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Window Access…", action: #selector(showAccess), keyEquivalent: "").target = self
+        menu.delegate = self
+        access.target = self
+        reveal.target = self
+        menu.addItem(access)
+        menu.addItem(reveal)
         menu.addItem(withTitle: "Quit Tiles", action: #selector(NSApplication.terminate), keyEquivalent: "q")
         item.menu = menu
 
         conflicts = Shortcut.register()
-        // macOS prompts asynchronously. A successful shortcut clears
-        // the reminder once the user has approved access.
-        let allowed = Window.hasAccessToAllApps(prompt: true)
-        showStatus(allowed ? nil : "Set up all apps in Window Access…")
+        updateAccess(prompt: true)
+        showStatus()
     }
 
     // Menu clicks and keyboard presses take the same path from here.
@@ -48,6 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let shortcut = Shortcut.all.first(where: { $0.code == code }) else { return }
         do {
             try Window.tileFrontWindow(shortcut.tile)
+            if access.state == .off { updateAccess(prompt: false) }
             showStatus()
         } catch Window.Problem.permission {
             showStatus("Permission needed • See Window Access…")
@@ -63,7 +68,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // Show problems in the menu bar without stealing keyboard focus.
     private func showStatus(_ problem: String? = nil) {
         let conflict = conflicts.isEmpty ? nil : "Shortcuts in use: " + conflicts.joined(separator: ", ")
-        let warning = problem ?? conflict
+        let setup = access.state == .on ? nil : "Enable Tiles in Window Access…"
+        let warning = problem ?? conflict ?? setup
         message.isHidden = warning == nil
         message.title = warning ?? ""
         let symbol = warning == nil ? "rectangle.split.2x1" : "exclamationmark.triangle"
@@ -71,32 +77,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.button?.toolTip = warning ?? "Tiles"
     }
 
-    @objc private func showAccess() {
-        let alert = NSAlert()
-        if Window.hasAccessToAllApps(prompt: false) {
-            showStatus()
-            alert.messageText = "Tiles has access to all apps"
-            alert.informativeText = "Use Control + Option with an arrow key or Return in any resizable window."
-            alert.runModal()
-            return
-        }
+    // Recheck when opening the menu so the checkmark follows changes
+    // in System Settings without running a background timer.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        let previous = access.state
+        updateAccess(prompt: false)
+        if previous != access.state { showStatus() }
+    }
 
-        alert.messageText = "Allow Tiles to control all apps"
-        alert.informativeText = """
-        Go to System Settings → Privacy & Security → System & App Protection Override. Click + and select Tiles. If Tiles has limited access, remove it and add it again.
+    private func updateAccess(prompt: Bool) {
+        let allowed = Window.hasAccessToAllApps(prompt: prompt)
+        access.state = allowed ? .on : .off
+        reveal.isHidden = allowed
+    }
 
-        Choose Bypass System Protections and review the warnings. This grants broad control of your Mac. Tiles only uses it to read and adjust the focused window.
-        """
-        alert.addButton(withTitle: "Open System Settings")
-        alert.addButton(withTitle: "Show Tiles in Finder")
-        alert.addButton(withTitle: "Cancel")
-        switch alert.runModal() {
-        case .alertFirstButtonReturn:
-            NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/System Settings.app"))
-        case .alertSecondButtonReturn:
-            NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
-        default:
-            break
-        }
+    @objc private func openAccess() {
+        // This anchor kept its old name when macOS renamed the pane to
+        // System & App Protection Override. Only the user can approve access.
+        let link = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"
+        if let url = URL(string: link), NSWorkspace.shared.open(url) { return }
+
+        // Settings links can change between macOS releases.
+        NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/System Settings.app"))
+        showStatus("Privacy & Security → System & App Protection Override")
+    }
+
+    @objc private func showInFinder() {
+        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
     }
 }
