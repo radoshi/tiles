@@ -7,9 +7,9 @@ func menuIcon(warning: Bool) -> NSImage {
         // "flipped" puts (0, 0) at the top left. The two-point gaps
         // stay crisp at both standard and Retina resolutions.
         let panes = NSBezierPath()
-        panes.appendRoundedRect(NSRect(x: 0, y: 0, width: 18, height: 6), xRadius: 2, yRadius: 2)
-        panes.appendRoundedRect(NSRect(x: 0, y: 8, width: 8, height: 8), xRadius: 2, yRadius: 2)
-        panes.appendRoundedRect(NSRect(x: 10, y: 8, width: 8, height: 8), xRadius: 2, yRadius: 2)
+        panes.appendRoundedRect(NSRect(x: 0, y: 0, width: 18, height: 6), xRadius: 1, yRadius: 1)
+        panes.appendRoundedRect(NSRect(x: 0, y: 8, width: 8, height: 8), xRadius: 1, yRadius: 1)
+        panes.appendRoundedRect(NSRect(x: 10, y: 8, width: 8, height: 8), xRadius: 1, yRadius: 1)
 
         if warning {
             // Even-odd fill cuts an exclamation mark out of the last pane.

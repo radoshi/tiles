@@ -21,7 +21,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let shortcuts = Shortcuts()
     private var rows: [Tile: NSMenuItem] = [:]
     private var editor: ShortcutWindow?
-    private lazy var about = AboutWindow(accessItem: access)
+    private lazy var about = InfoWindow(accessItem: access)
+    private lazy var welcome = InfoWindow(accessItem: access, preview: TilePreview(shortcuts: shortcuts))
     private var lastPlacement: Window.Placement?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -49,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         login.target = self
         menu.addItem(login)
         menu.addItem(.separator())
+        menu.addItem(withTitle: "Welcome to Tiles…", action: #selector(showWelcome), keyEquivalent: "").target = self
         menu.addItem(withTitle: "About Tiles…", action: #selector(showAbout), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Quit Tiles", action: #selector(NSApplication.terminate), keyEquivalent: "q")
         item.menu = menu
@@ -56,8 +58,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if UserDefaults.standard.bool(forKey: "showInDock") {
             setDockVisible(true)
         }
-        updateAccess(prompt: true)
+        // A first launch should never put a system alert in front of the
+        // introduction. Existing users and people who chose Not Now skip it.
+        updateAccess()
         refreshShortcuts()
+        if access.state == .off && !UserDefaults.standard.bool(forKey: "hasSeenWelcome") {
+            UserDefaults.standard.set(true, forKey: "hasSeenWelcome")
+            showWelcome()
+        }
+    }
+
+    @objc private func showWelcome() {
+        NSApp.activate()
+        welcome.makeKeyAndOrderFront(nil)
     }
 
     @objc private func showAbout() {
@@ -97,13 +110,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func apply(_ tile: Tile) {
-        guard !(NSApp.keyWindow is AboutWindow) else { return }
+        // Practice inside the welcome window without touching another app.
+        if let info = NSApp.keyWindow as? InfoWindow {
+            info.preview?.apply(tile)
+            return
+        }
+        if access.state == .off {
+            updateAccess()
+            guard access.state != .off else { return }
+        }
         do {
             lastPlacement = try Window.tileFrontWindow(tile, after: lastPlacement)
-            if access.state == .off { updateAccess(prompt: false) }
             showStatus()
         } catch Window.Problem.permission {
-            updateAccess(prompt: false)
+            updateAccess()
             showStatus("Access denied for this app • See Window Access…")
         } catch Window.Problem.noWindow {
             showStatus("No focused window")
@@ -133,12 +153,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let status = SMAppService.mainApp.status
         login.state = status == .enabled ? .on : .off
         login.title = status == .requiresApproval ? "Launch at Login (Needs Approval)…" : "Launch at Login"
-        let previous = access.state
-        updateAccess(prompt: false)
-        if previous != access.state { showStatus() }
+        updateAccess()
     }
 
-    private func updateAccess(prompt: Bool) {
+    // Also clear the menu warning when someone returns from System Settings.
+    func applicationDidBecomeActive(_ notification: Notification) {
+        updateAccess()
+    }
+
+    private func updateAccess(prompt: Bool = false) {
+        let previous = access.state
         // AppKit draws a dash for selected apps and a checkmark for all.
         switch Window.access(prompt: prompt) {
         case .none:     access.state = .off
@@ -146,6 +170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .all:      access.state = .on
         }
         reveal.isHidden = access.state == .on
+        if previous != access.state { showStatus() }
     }
 
     // AppKit calls a menu-bar-only app an accessory. Switching to a
@@ -183,6 +208,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func openAccess() {
+        // Only a deliberate click can ask macOS to list Tiles for approval.
+        updateAccess(prompt: true)
         // This anchor kept its old name when macOS renamed the pane to
         // System & App Protection Override. Only the user can approve access.
         let link = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"

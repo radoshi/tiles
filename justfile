@@ -86,15 +86,15 @@ access:
 test:
     swift test
 
-# Package each Mac icon size at standard and Retina resolutions.
+# Render every Finder and Dock size directly from the editable SVG.
 icon:
     #!/bin/sh
     set -eu
-    if [ build/Tiles.icns -nt Assets/Tiles.png ]; then exit 0; fi
+    if [ build/Tiles.icns -nt Assets/Tiles.svg ]; then exit 0; fi
     mkdir -p build/Tiles.iconset
     for size in 16 32 128 256 512; do
         base=build/Tiles.iconset/icon_${size}x${size}
-        sips -Z "$size" Assets/Tiles.png --out "$base.png" >/dev/null
-        sips -Z "$((size * 2))" Assets/Tiles.png --out "$base@2x.png" >/dev/null
+        sips -s format png -Z "$size" Assets/Tiles.svg --out "$base.png" >/dev/null
+        sips -s format png -Z "$((size * 2))" Assets/Tiles.svg --out "$base@2x.png" >/dev/null
     done
     iconutil -c icns build/Tiles.iconset -o build/Tiles.icns

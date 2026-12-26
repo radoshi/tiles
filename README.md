@@ -1,4 +1,4 @@
-<img src="Assets/Tiles.png" width="96" height="96" alt="Tiles icon" align="right">
+<img src="Assets/Tiles.svg" width="96" height="96" alt="Tiles icon" align="right">
 
 # Tiles
 
@@ -11,6 +11,7 @@ Built with Astra. Written in Swift using native macOS frameworks, with no third-
 ## Features
 
 - **[Privacy and security](#privacy-and-security).** Tiles works offline. It sends no data over the network, collects no analytics, and doesn't log your keystrokes.
+- **[Try it first](#welcome-to-tiles).** Practice tiling on a miniature desktop before granting access to any apps.
 - **[Custom shortcuts](#change-a-shortcut).** Change or clear any of the five defaults below.
 - **[Independent width and height](#combine-arrows).** Left and Right cycle through ½ → ⅓ → full → ⅔ width. Up and Down toggle between half and full height.
 - **Multiple displays.** Tiles keeps the window on its current display. If it spans two, Tiles uses the one containing more of the window.
@@ -43,13 +44,13 @@ If the window is floating or off the grid, the first arrow gives you a clean hal
 
 ## Privacy and security
 
-Open **Tiles → About Tiles…** to see the version, build and current access level. **Window Access…** opens System Settings. **View Source** opens this project's Swift files on GitHub in your browser. The [About window](Sources/Tiles/AboutWindow.swift) checks permission without prompting and refreshes when you return.
+Open **Tiles → About Tiles…** to see the version, build and current access level. **Window Access…** opens System Settings. **View Source** opens this project's Swift files on GitHub in your browser. The [Welcome and About windows](Sources/Tiles/InfoWindow.swift) check permission silently and refresh when you return.
 
 Tiles uses the macOS Accessibility API to move and resize windows in other apps. The [System & App Protection Override warning](https://support.apple.com/en-us/149699) describes everything that permission allows, including access to sensitive data and the ability to monitor typing.
 
 - **Windows.** When you tile a Mail window, for example, Tiles [checks its position, size and full-screen state](Sources/Tiles/Window.swift). It changes only the position and size. It doesn't read the window title, subject line or message. It doesn't take screenshots.
 - **Keyboard.** Tiles [registers your shortcuts with macOS](Sources/Tiles/Shortcuts.swift). macOS tells Tiles when you press one. The [shortcut editor](Sources/Tiles/ShortcutWindow.swift) listens for a new combination only while you're recording one in that window.
-- **Storage.** Tiles saves your shortcuts and **Show in Dock** preference on your Mac. It keeps the [last window placement](Sources/Tiles/main.swift) in memory for cycling and forgets it when you quit. macOS manages the login item.
+- **Storage.** Tiles saves your shortcuts, **Show in Dock** preference and whether you’ve seen the welcome window on your Mac. It keeps the [last window placement](Sources/Tiles/main.swift) in memory for cycling and forgets it when you quit. macOS manages the login item.
 - **Network.** [The app](Sources/Tiles) makes no network requests and has [no third-party dependencies](Package.swift).
 
 You can [limit or revoke access](#manage-window-access) at any time. Tiles doesn't request Full Disk Access.
@@ -71,6 +72,12 @@ just run
 This builds, signs and opens `build/Tiles.app`. On later launches, open that app directly or run `just launch` to reuse the current build.
 
 Look for three panes with a T-shaped gap in the menu bar. Click them to try a layout, open the permission pane or quit. **Show in Dock** adds Tiles to the Dock and Command-Tab switcher. It starts off and remembers your choice.
+
+### Welcome to Tiles
+
+On first launch, Tiles shows a [miniature desktop](Sources/Tiles/TilePreview.swift) if it needs permission. Click **←** then **↑** or hold **Control + Option** and press those arrows. While Welcome has focus, the shortcuts move only the sample window. It uses the same [layout rules](Sources/Tiles/Layout.swift) as a real window.
+
+Choose **Open Settings…** to [set up window access](#manage-window-access), or **Not Now** to keep Tiles in the menu bar. The introduction won’t open again on its own. Choose **Tiles → Welcome to Tiles…** to revisit it anytime.
 
 ### Launch at Login
 
@@ -151,7 +158,7 @@ Open `Package.swift` in Xcode, or use any text editor. Start with [Layout.swift]
 
 ## Icons
 
-[MenuIcon.swift](Sources/Tiles/MenuIcon.swift) redraws the three panes at 18 × 16 points. The template image follows the menu bar’s light or dark appearance. The build converts [the full-color artwork](Assets/Tiles.png) to a multi-resolution `.icns` file for Finder and the Dock using the built-in `sips` and `iconutil` tools.
+[Tiles.svg](Assets/Tiles.svg) is the editable source for the app icon. Four paths draw the frame and three panes. The gaps form a T. Run `just icon` to render each size from the SVG with `sips` and package them into `build/Tiles.icns` with `iconutil`. [MenuIcon.swift](Sources/Tiles/MenuIcon.swift) draws the same layout at 18 × 16 points in the menu bar’s light or dark color.
 
 ## Test and rebuild
 

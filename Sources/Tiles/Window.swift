@@ -22,11 +22,12 @@ struct Window {
 
     enum Access { case none, selected, all }
 
-    // The first check is true even for one allowed app. Ask separately
-    // about all apps, respecting a user's choice to limit access at launch.
+    // The first check is true even for one allowed app. Only check the
+    // broader scope if we have some access or the user has opened setup.
     @MainActor
-    static func access(prompt: Bool) -> Access {
+    static func access(prompt: Bool = false) -> Access {
         let hasAccess = AXIsProcessTrusted()
+        guard hasAccess || prompt else { return .none }
         let options: [String: Any] = [
             kAXTrustedCheckOptionTargetBundleIdentifier as String: kAXTrustedCheckTargetAllApplications,
             kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: prompt && !hasAccess

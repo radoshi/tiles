@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Tiles</title>
+  <desc>Three panes in coral, mint and indigo surround a dark T.</desc>
+  <defs>
+    <linearGradient id="frame" x2="0" y2="1">
+      <stop stop-color="#283450"/>
+      <stop offset="1" stop-color="#10172B"/>
+    </linearGradient>
+    <linearGradient id="coral" x2="1" y2=".35">
+      <stop stop-color="#FFAF52"/>
+      <stop offset="1" stop-color="#FF595E"/>
+    </linearGradient>
+    <linearGradient id="mint" x2=".5" y2="1">
+      <stop stop-color="#67F0D2"/>
+      <stop offset="1" stop-color="#0EB8BA"/>
+    </linearGradient>
+    <linearGradient id="indigo" x2=".45" y2="1">
+      <stop stop-color="#87A4FF"/>
+      <stop offset="1" stop-color="#5845F5"/>
+    </linearGradient>
+  </defs>
+
+  <path fill="url(#frame)" d="M344 96 H680 C868 96 928 156 928 344
+    V680 C928 868 868 928 680 928 H344 C156 928 96 868 96 680
+    V344 C96 156 156 96 344 96 Z"/>
+
+  <!-- Only the outside corners follow the case. The two 64-unit gutters form the T. -->
+  <path fill="url(#coral)" d="M344 160 H680 C826 160 864 198 864 344
+    V396 Q864 416 844 416 H180 Q160 416 160 396 V344 C160 198 198 160 344 160 Z"/>
+  <path fill="url(#mint)" d="M180 480 H460 Q480 480 480 500 V844
+    Q480 864 460 864 H344 C198 864 160 826 160 680 V500 Q160 480 180 480 Z"/>
+  <path fill="url(#indigo)" d="M564 480 H844 Q864 480 864 500 V680
+    C864 826 826 864 680 864 H564 Q544 864 544 844 V500 Q544 480 564 480 Z"/>
+</svg>
