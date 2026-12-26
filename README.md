@@ -1,14 +1,22 @@
-<img src="Assets/Tiles.svg" width="96" height="96" alt="Tiles icon" align="right">
+<div align="center">
+
+<img src="Assets/Tiles.svg" width="104" height="104" alt="">
 
 # Tiles
 
-Tiles is a macOS menu bar app for arranging windows with five keyboard shortcuts. Hold **Control + Option** and press **←** for the left half, then **↑** for the top-left quarter.
+**Arrange windows on your Mac with five keyboard shortcuts.**<br>
+Hold <kbd>Control</kbd> + <kbd>Option</kbd> and press <kbd>←</kbd> for the left half, then <kbd>↑</kbd> for the top-left quarter.
 
-Built with Astra. Written in Swift using native macOS frameworks, with no third-party libraries.
+<a href="https://github.com/radoshi/tiles/releases/latest/download/Tiles.dmg"><img src="Assets/Download.svg" width="260" height="56" alt="Download Tiles for macOS"></a><br>
+Apple silicon · macOS 27.3 or later · Signed and notarized
 
-[Install or build](#run-it) · [Roadmap](#roadmap) · [Code walkthrough](#read-the-code-by-following-a-keypress) · [BSD 2-Clause License](LICENSE)
+[Release notes](https://github.com/radoshi/tiles/releases/latest) · [Installation](#run-it) · [Privacy](#privacy-and-security) · [Code walkthrough](#read-the-code-by-following-a-keypress)
+
+</div>
 
 ## Features
+
+Tiles is a free, [open-source](LICENSE) menu bar app built with Astra. It's written in Swift using native macOS frameworks, with no third-party libraries.
 
 - **[Privacy and security](#privacy-and-security).** Tiles works offline. It sends no data over the network, collects no analytics, and doesn't log your keystrokes.
 - **[Try it first](#welcome-to-tiles).** Practice tiling on a miniature desktop before granting access to any apps.
@@ -59,7 +67,7 @@ You can [limit or revoke access](#manage-window-access) at any time. Tiles doesn
 
 Tiles requires macOS 27.3 or later. First quit any other copy of Tiles and any app using the same shortcuts.
 
-**From a disk image.** Open `Tiles.dmg` on an Apple silicon Mac and drag Tiles to Applications. Eject the disk image, open Tiles from Applications and [choose which apps it can control](#manage-window-access). Apple checks the signed download for [known malware](https://support.apple.com/en-us/102445). You still decide whether to grant window access.
+**From a disk image.** [Download Tiles.dmg](https://github.com/radoshi/tiles/releases/latest/download/Tiles.dmg) on an Apple silicon Mac. Open it and drag Tiles to Applications. Eject the disk image, open Tiles from Applications and [choose which apps it can control](#manage-window-access). Apple checks the signed download for [known malware](https://support.apple.com/en-us/102445). You still decide whether to grant window access.
 
 **From source.** Install Xcode with the matching macOS SDK, [just](https://github.com/casey/just) and an [Apple Development signing identity](#how-signing-works).
 
@@ -134,7 +142,15 @@ xcrun notarytool store-credentials tiles-notary --apple-id "you@example.com" --t
 
 If you have several Developer ID Application identities, set `RELEASE_IDENTITY` to the desired fingerprint. Set `NOTARY_PROFILE` to use a different Keychain profile.
 
-The [release recipe](justfile) sends the signed DMG to Apple. Once Apple accepts it, the recipe attaches the ticket to the [disk image](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution), verifies it with Gatekeeper and prints the SHA-256 checksum. Publish that exact DMG separately after testing the install.
+The [release recipe](justfile) sends the signed DMG to Apple. Once Apple accepts it, the recipe attaches the ticket to the [disk image](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution), verifies it with Gatekeeper and prints the SHA-256 checksum.
+
+### Publish on GitHub
+
+1. Update the version and build number in [Info.plist](Info.plist). Commit and push to `main`.
+2. Run `just release` from a clean checkout. Test the install from `build/Tiles.dmg`.
+3. With the [GitHub CLI](https://cli.github.com/) signed in, run `just publish`. It checks the commit, checksum and notarization ticket, then publishes the tested DMG with release notes and a tag such as `v0.1`.
+
+The button above follows [GitHub’s latest release](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases). Keep the asset name `Tiles.dmg` across versions. The signing key and notarization credentials stay in your Mac’s Keychain.
 
 ## Roadmap
 

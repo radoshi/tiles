@@ -43,6 +43,12 @@ release: test icon
     identity=$(signing_identity "Developer ID Application" "${RELEASE_IDENTITY:-}")
     profile="${NOTARY_PROFILE:-tiles-notary}"
 
+    # Allow local test builds, but only publish from a clean Git checkout.
+    revision=local
+    if status=$(git status --porcelain 2>/dev/null) && [ -z "$status" ]; then
+        revision=$(git rev-parse HEAD)
+    fi
+
     # Never re-sign the app the developer may be running.
     stage=$(mktemp -d build/.release.XXXXXX)
     trap 'rm -rf "$stage"' EXIT
@@ -69,7 +75,40 @@ release: test icon
 
     # Replace a previous download only after every check passes.
     mv "$image" build/Tiles.dmg
-    shasum -a 256 build/Tiles.dmg
+    checksum=$(shasum -a 256 build/Tiles.dmg)
+    echo "$checksum"
+    # Remember the source and exact bytes so publish never has to rebuild.
+    echo "$revision $checksum" > build/Tiles.release
+
+# Publish the tested image to GitHub Releases. Keep its name stable for the README.
+publish:
+    #!/bin/sh
+    set -eu
+    version=$(plutil -extract CFBundleShortVersionString raw -o - Info.plist)
+    tag="v$version"
+    commit=$(git rev-parse HEAD)
+    repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+    remote=$(gh api "repos/$repo/commits/main" --jq .sha)
+    status=$(git status --porcelain)
+    if [ -n "$status" ] || [ "$commit" != "$remote" ]; then
+        echo "Commit your changes and push them to $repo on main before publishing." >&2
+        exit 1
+    fi
+    existing=$(git ls-remote --tags origin "refs/tags/$tag")
+    if [ -n "$existing" ]; then
+        echo "$tag already exists. Bump the version in Info.plist for a new release." >&2
+        exit 1
+    fi
+    image=build/Tiles.dmg
+    if [ ! -f "$image" ] || [ ! -f build/Tiles.release ] || \
+       [ "$(cat build/Tiles.release)" != "$commit $(shasum -a 256 "$image")" ]; then
+        echo "Run just release on this commit and test the DMG before publishing." >&2
+        exit 1
+    fi
+    xcrun stapler validate "$image"
+    gh release create "$tag" "$image" --repo "$repo" --target "$commit" --latest \
+        --title "Tiles $version" --generate-notes \
+        --notes "[Download Tiles for macOS](https://github.com/$repo/releases/download/$tag/Tiles.dmg)"
 
 run: build launch
 
