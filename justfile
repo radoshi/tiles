@@ -73,9 +73,18 @@ release: test icon
     xcrun stapler validate "$image"
     spctl --assess --type open --context context:primary-signature --verbose "$image"
 
-    # Replace a previous download only after every check passes.
+    # The same notarization covers the app inside the DMG. Staple the
+    # app as well, then verify a round trip through the in-app update format.
+    xcrun stapler staple "$folder/Tiles.app"
+    swiftc -swift-version 6 Sources/Tiles/Update.swift Sources/Tiles/Install.swift \
+        Sources/Tiles/UpdatePackage.swift scripts/PackUpdate.swift -o "$stage/pack"
+    "$stage/pack" "$folder/Tiles.app" "$stage/Tiles.update"
+    xcrun stapler validate "$stage/Check.app"
+
+    # Replace previous downloads only after every check passes.
     mv "$image" build/Tiles.dmg
-    checksum=$(shasum -a 256 build/Tiles.dmg)
+    mv "$stage/Tiles.update" build/Tiles.update
+    checksum=$(shasum -a 256 build/Tiles.dmg build/Tiles.update)
     echo "$checksum"
     # Remember the source and exact bytes so publish never has to rebuild.
     echo "$revision $checksum" > build/Tiles.release
@@ -100,13 +109,14 @@ publish:
         exit 1
     fi
     image=build/Tiles.dmg
-    if [ ! -f "$image" ] || [ ! -f build/Tiles.release ] || \
-       [ "$(cat build/Tiles.release)" != "$commit $(shasum -a 256 "$image")" ]; then
+    update=build/Tiles.update
+    if [ ! -f "$image" ] || [ ! -f "$update" ] || [ ! -f build/Tiles.release ] || \
+       [ "$(cat build/Tiles.release)" != "$commit $(shasum -a 256 "$image" "$update")" ]; then
         echo "Run just release on this commit and test the DMG before publishing." >&2
         exit 1
     fi
     xcrun stapler validate "$image"
-    gh release create "$tag" "$image" --repo "$repo" --target "$commit" --latest \
+    gh release create "$tag" "$image" "$update" --repo "$repo" --target "$commit" --latest \
         --title "Tiles $version" --generate-notes \
         --notes "[Download Tiles for macOS](https://github.com/$repo/releases/download/$tag/Tiles.dmg)"
 

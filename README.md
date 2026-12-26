@@ -10,7 +10,7 @@ A free, open-source menu bar app that works offline.
 <a href="https://github.com/radoshi/tiles/releases/latest/download/Tiles.dmg"><img src="Assets/Download.svg" width="260" height="56" alt="Download Tiles for macOS"></a><br>
 Apple silicon · macOS 27.3 or later · Signed and notarized
 
-[Get started](#get-started) · [Shortcuts](#keyboard-shortcuts) · [Privacy and security](#privacy-and-security) · [Release notes](https://github.com/radoshi/tiles/releases/latest)
+[Get started](#get-started) · [Shortcuts](#keyboard-shortcuts) · [Updates](#updates) · [Privacy and security](#privacy-and-security) · [Release notes](https://github.com/radoshi/tiles/releases/latest)
 
 </div>
 
@@ -55,13 +55,22 @@ If you move a window by hand or switch windows, Tiles starts a fresh cycle. It k
 
 </details>
 
+## Updates
+
+**Upgrading from 0.1?** Quit Tiles, [download the latest DMG](https://github.com/radoshi/tiles/releases/latest/download/Tiles.dmg) and replace Tiles in Applications. Open the new copy. You only need to do this once to get the updater.
+
+Starting with 0.2, choose **Tiles → Check for Updates…**. If a new version is available, choose **Update and Restart** or **Later**. If you choose Later, **Update Available** stays in the menu until you quit. Click it to install that version.
+
+Tiles checks only when you ask. It verifies the download before replacing the app. If macOS can’t launch the update, Tiles tries to put the previous version back. If you can’t write to Applications, use the DMG to install manually.
+
 ## Privacy and security
 
 Tiles uses macOS Accessibility to move and resize the focused window. [Apple’s warning](https://support.apple.com/en-us/149699) describes everything that access could allow, including reading sensitive data and monitoring typing.
 
 - **Windows.** Tiles checks the window’s position, size and full-screen state. It never reads titles or contents, takes screenshots or requests Full Disk Access.
 - **Keyboard.** macOS tells Tiles when you press a shortcut. Tiles doesn’t log what you type.
-- **Data.** Your settings stay on your Mac. Tiles makes no network requests and collects no analytics.
+- **Data.** Your settings stay on your Mac. Tiles collects no analytics.
+- **Updates.** Tiling works offline. Only a manual check or download contacts GitHub. GitHub sees your IP address and the requested release. Tiles sends no window information, shortcuts or device identifier.
 
 ### Manage window access
 
@@ -122,9 +131,18 @@ Open `Package.swift` in Xcode, or use any text editor. Start with [Layout.swift]
 
 Tiles stores shortcut bindings, the Dock preference and whether you’ve seen Welcome in `UserDefaults`. The last window placement stays in memory until you quit. macOS manages [Launch at Login](https://developer.apple.com/documentation/servicemanagement/smappservice/mainapp).
 
+### How the updater works
+
+1. [UpdateMenu.swift](Sources/Tiles/UpdateMenu.swift) starts a check only on a menu click. [Update.swift](Sources/Tiles/Update.swift) asks [GitHub for the latest stable release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) using an ephemeral session without cookies or saved credentials. It compares numeric versions and remembers the offered tag, file size and SHA-256 digest.
+2. When you choose to install, Tiles downloads that version from a fixed GitHub URL. It accepts redirects only to GitHub’s release asset host and caps downloads at 8 MiB. The digest catches a changed file. GitHub controls that digest, so Tiles independently checks the publisher.
+3. [UpdatePackage.swift](Sources/Tiles/UpdatePackage.swift) writes six fixed files into a private folder on the same volume. Only the app binary gets execute permission. [Install.swift](Sources/Tiles/Install.swift) asks macOS to verify the signed resources, bundle ID, Developer ID Application certificate, team and notarization. The signed version must match the offer, the version and build must both increase, and the installed macOS must be supported.
+4. Tiles swaps the two bundles atomically and keeps the old one until macOS reports a successful launch. It releases the global shortcuts before starting the new copy. If launch fails, it reclaims the shortcuts and swaps back. If the swap back fails, it reveals the backup in Finder.
+
+Only official releases installed as `/Applications/Tiles.app` or `~/Applications/Tiles.app` can replace themselves. The updater runs as the current user, without a privileged helper or shell commands. Forks that distribute updates need their own GitHub URLs and [signing requirement](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements).
+
 ### Test and rebuild
 
-- `just test` runs [shortcut tests](Tests/TilesTests/ShortcutTests.swift), [layout tests](Tests/TilesTests/LayoutTests.swift) and [a window test](Tests/TilesTests/WindowTests.swift). The window test needs a logged-in desktop. It uses two invisible windows of its own to check both cycles and what resets them.
+- `just test` runs [shortcut tests](Tests/TilesTests/ShortcutTests.swift), [layout tests](Tests/TilesTests/LayoutTests.swift), [offline update checks](Tests/TilesTests/UpdateTests.swift) and [a window test](Tests/TilesTests/WindowTests.swift). The window test needs a logged-in desktop. It uses two invisible windows of its own to check both cycles and what resets them.
 - Quit Tiles before changing the build. `just build` creates the app without opening it. `just run` builds and opens it. Use the app bundle for permission testing so macOS sees the bundle identifier in [Info.plist](Info.plist).
 - Both `just build` and [`just release`](#make-a-release) use [the same helper](scripts/bundle.sh) to assemble and sign a fresh app bundle. Only a release submits anything to Apple for notarization.
 
@@ -150,7 +168,7 @@ Open the Tiles menu to read the message behind the **!**. If you see a dash besi
 
 ### Make a release
 
-Run `just release` to produce `build/Tiles.dmg`. It runs the tests, builds a separate copy of Tiles and signs both the app and disk image with **Developer ID Application**. Your local `build/Tiles.app` stays untouched.
+Run `just release` to produce `build/Tiles.dmg` for manual installs and `build/Tiles.update` for the updater. It runs the tests, builds a separate copy of Tiles and signs both the app and disk image with **Developer ID Application**. Your local `build/Tiles.app` stays untouched.
 
 For the first release on a Mac, install a [Developer ID Application certificate](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/) and store a [notarization profile](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow) in Keychain. Replace the email and team ID below. Enter the [app-specific password](https://support.apple.com/en-us/102654) only at the password prompt.
 
@@ -160,15 +178,15 @@ xcrun notarytool store-credentials tiles-notary --apple-id "you@example.com" --t
 
 If you have several Developer ID Application identities, set `RELEASE_IDENTITY` to the desired fingerprint. Set `NOTARY_PROFILE` to use a different Keychain profile.
 
-The [release recipe](justfile) sends the signed DMG to Apple. Once Apple accepts it, the recipe attaches the ticket to the [disk image](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution), verifies it with Gatekeeper and prints the SHA-256 checksum.
+The [release recipe](justfile) sends the signed DMG to Apple. Once Apple accepts it, the recipe attaches the ticket to the [disk image](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution) and verifies it with Gatekeeper. [PackUpdate.swift](scripts/PackUpdate.swift) packages the same signed app and its own notarization ticket as a binary property list. The recipe reconstructs the app, runs the updater’s signature check, validates the ticket and records both SHA-256 checksums.
 
 #### Publish on GitHub
 
-1. Update the version and build number in [Info.plist](Info.plist). Commit and push to `main`.
+1. Increase both the version (such as `0.3` or `0.3.1`) and the integer build number in [Info.plist](Info.plist). Commit and push to `main`.
 2. Run `just release` from a clean checkout. Test the install from `build/Tiles.dmg`.
-3. With the [GitHub CLI](https://cli.github.com/) signed in, run `just publish`. It checks the commit, checksum and notarization ticket, then publishes the tested DMG with release notes and a tag such as `v0.1`.
+3. With the [GitHub CLI](https://cli.github.com/) signed in, run `just publish`. It checks the commit, both checksums and the DMG ticket, then publishes both files with release notes and a tag such as `v0.2`.
 
-The button above follows [GitHub’s latest release](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases). Keep the asset name `Tiles.dmg` across versions. The signing key and notarization credentials stay in your Mac’s Keychain.
+The button above follows [GitHub’s latest release](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases). Keep both asset names and the six fields in the update package stable across versions. The signing key and notarization credentials stay in your Mac’s Keychain.
 
 ### Roadmap
 

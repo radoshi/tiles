@@ -34,6 +34,17 @@ final class Shortcuts {
         let result = InstallEventHandler(GetApplicationEventTarget(), Self.handleKey, 1, &type, nil, nil)
         guard result == noErr else { return }
         isListening = true
+        resume()
+    }
+
+    // During an update the old and new processes briefly overlap. Release
+    // only the registrations, leaving the user's assignments untouched.
+    func suspend() {
+        releaseUnused(keeping: [])
+    }
+
+    func resume() {
+        guard isListening else { return }
         // One unavailable key at launch shouldn't disable the rest.
         for shortcut in bindings.values { _ = register(shortcut) }
     }

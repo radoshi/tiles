@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let dock = NSMenuItem(title: "Show in Dock", action: #selector(toggleDock), keyEquivalent: "")
     private let login = NSMenuItem(title: "Launch at Login", action: #selector(toggleLogin), keyEquivalent: "")
     private let shortcuts = Shortcuts()
+    private lazy var updates = UpdateMenu(shortcuts: shortcuts)
     private var rows: [Tile: NSMenuItem] = [:]
     private var editor: ShortcutWindow?
     private lazy var about = InfoWindow(accessItem: access)
@@ -52,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(withTitle: "Welcome to Tiles…", action: #selector(showWelcome), keyEquivalent: "").target = self
         menu.addItem(withTitle: "About Tiles…", action: #selector(showAbout), keyEquivalent: "").target = self
+        updates.add(to: menu)
         menu.addItem(withTitle: "Quit Tiles", action: #selector(NSApplication.terminate), keyEquivalent: "q")
         item.menu = menu
 
@@ -66,6 +68,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             UserDefaults.standard.set(true, forKey: "hasSeenWelcome")
             showWelcome()
         }
+    }
+
+    // Don't interrupt the brief exchange of the two app bundles. The
+    // updater requests termination itself once the new copy has launched.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        updates.installing ? .terminateCancel : .terminateNow
     }
 
     @objc private func showWelcome() {

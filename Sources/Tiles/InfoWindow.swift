@@ -34,13 +34,13 @@ final class InfoWindow: NSWindow {
             rows.append(preview)
             rows.append(accessRow)
             rows.append(row("lock.shield", .systemTeal, "What the warning means",
-                "macOS describes what full access allows. Tiles doesn’t read window contents, take screenshots, log your typing or send data."))
+                "macOS describes what full access allows. Tiles doesn’t read window contents, take screenshots or log your typing."))
         } else {
             rows.append(accessRow)
             rows.append(row("keyboard", .systemTeal, "Keyboard shortcuts",
                 "macOS tells Tiles when you press a shortcut. Tiles doesn’t log what you type."))
             rows.append(row("lock.shield", .systemBlue, "On this Mac",
-                "Your shortcuts and Dock preference stay on this Mac. Tiles sends no data and collects no analytics."))
+                "Your settings stay on this Mac. Tiles contacts GitHub only when you check for or download updates. No analytics."))
         }
         let rule = NSBox()
         rule.boxType = .separator
