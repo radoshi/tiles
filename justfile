@@ -1,30 +1,11 @@
 app := "build/Tiles.app"
 
-# Swift builds an executable. Finder needs an app bundle with its icon and Info.plist.
+# Update the local app, keeping its window access across rebuilds.
 build: icon
     #!/bin/sh
     set -eu
-    # Use the sole valid Apple Development certificate in the login
-    # keychain. A fingerprint selects it even if an expired certificate
-    # has the same name. The private key stays in Keychain.
-    identity="${SIGN_IDENTITY:-}"
-    if [ -z "$identity" ]; then
-        candidates=$(security find-identity -v -p codesigning | awk '/"Apple Development: / {print $2}' | sort -u)
-        # Each fingerprint is one word. Don't guess between teams.
-        set -- $candidates
-        if [ "$#" -ne 1 ]; then
-            echo "Found $# valid Apple Development identities. Expected one." >&2
-            echo "Create one in Xcode or set SIGN_IDENTITY to a valid certificate fingerprint." >&2
-            exit 1
-        fi
-        identity="$1"
-    fi
-    if [ "$identity" = "-" ]; then
-        echo "Ad hoc signing would tie window access to a single build. Use Apple Development." >&2
-        exit 1
-    fi
-
-    swift build -c release
+    . ./scripts/bundle.sh
+    identity=$(signing_identity "Apple Development" "${SIGN_IDENTITY:-}")
 
     # Sign a fresh bundle first. If Keychain access or signing fails,
     # the working copy of Tiles is still intact.
@@ -39,15 +20,7 @@ build: icon
     }
     trap cleanup EXIT
     bundle="$stage/Tiles.app"
-    mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
-    cp Info.plist "$bundle/Contents/"
-    cp build/Tiles.icns LICENSE "$bundle/Contents/Resources/"
-    cp .build/release/Tiles "$bundle/Contents/MacOS/"
-    codesign --force --options runtime --sign "$identity" "$bundle"
-    verify() {
-        codesign --verify --strict -R='anchor apple generic and identifier "com.radoshi.Tiles"' "$1"
-    }
-    verify "$bundle"
+    build_app "$bundle" "$identity"
 
     # Check the new app against the same rule macOS saved for the old one.
     previous=$(codesign -d -r- {{app}} 2>&1 | sed -n 's/^.*designated => //p')
@@ -59,8 +32,44 @@ build: icon
     # Both moves stay within build/ so each is a directory rename.
     if [ -d {{app}} ]; then mv {{app}} "$stage/previous.app"; fi
     mv "$bundle" {{app}}
-    verify {{app}}
+    verify_app {{app}}
     touch {{app}}
+
+# Send the signed disk image to Apple for notarization. Publishing is separate.
+release: test icon
+    #!/bin/sh
+    set -eu
+    . ./scripts/bundle.sh
+    identity=$(signing_identity "Developer ID Application" "${RELEASE_IDENTITY:-}")
+    profile="${NOTARY_PROFILE:-tiles-notary}"
+
+    # Never re-sign the app the developer may be running.
+    stage=$(mktemp -d build/.release.XXXXXX)
+    trap 'rm -rf "$stage"' EXIT
+    folder="$stage/Tiles"
+    image="$stage/Tiles.dmg"
+    build_app "$folder/Tiles.app" "$identity" --timestamp
+    ln -s /Applications "$folder/Applications"
+
+    # UDZO is a compressed, read-only disk image. Sign both layers, but
+    # submit only the outer file that people will download.
+    diskutil image create from --format UDZO "$folder" "$image"
+    codesign --timestamp --sign "$identity" --identifier com.radoshi.Tiles.dmg "$image"
+    codesign --verify --strict "$image"
+    echo "Waiting for Apple to notarize Tiles.dmg…"
+    result="$stage/notarization.plist"
+    xcrun notarytool submit "$image" --keychain-profile "$profile" --wait --output-format plist > "$result"
+    plutil -p "$result"
+    test "$(plutil -extract status raw -o - "$result")" = Accepted
+
+    # Attach Apple's ticket so Gatekeeper can check the download offline.
+    xcrun stapler staple "$image"
+    xcrun stapler validate "$image"
+    spctl --assess --type open --context context:primary-signature --verbose "$image"
+
+    # Replace a previous download only after every check passes.
+    mv "$image" build/Tiles.dmg
+    shasum -a 256 build/Tiles.dmg
 
 run: build launch
 

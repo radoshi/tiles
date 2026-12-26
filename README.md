@@ -6,7 +6,7 @@ Tiles is a macOS menu bar app for arranging windows with five keyboard shortcuts
 
 Built with Astra. Written in Swift using native macOS frameworks, with no third-party libraries.
 
-[Build and run](#run-it) · [Roadmap](#roadmap) · [Code walkthrough](#read-the-code-by-following-a-keypress) · [BSD 2-Clause License](LICENSE)
+[Install or build](#run-it) · [Roadmap](#roadmap) · [Code walkthrough](#read-the-code-by-following-a-keypress) · [BSD 2-Clause License](LICENSE)
 
 ## Features
 
@@ -56,7 +56,11 @@ You can [limit or revoke access](#manage-window-access) at any time. Tiles doesn
 
 ## Run it
 
-Use macOS 27.3 or later with the matching SDK, Swift, [just](https://github.com/casey/just) and an [Apple Development signing identity](#how-signing-works). Quit Magnet or any other app using the same shortcuts first.
+Tiles requires macOS 27.3 or later. First quit any other copy of Tiles and any app using the same shortcuts.
+
+**From a disk image.** Open `Tiles.dmg` on an Apple silicon Mac and drag Tiles to Applications. Eject the disk image, open Tiles from Applications and [choose which apps it can control](#manage-window-access). Apple checks the signed download for [known malware](https://support.apple.com/en-us/102445). You still decide whether to grant window access.
+
+**From source.** Install Xcode with the matching macOS SDK, [just](https://github.com/casey/just) and an [Apple Development signing identity](#how-signing-works).
 
 ```sh
 git clone https://github.com/radoshi/tiles.git
@@ -105,21 +109,32 @@ Open the Tiles menu to read the message behind the **!**. If you see a dash besi
 
 ### How signing works
 
-macOS uses a [designated requirement](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements) to recognize an app across updates. The old ad hoc signature identified a single build by its hash. Switching to Apple Development may require one fresh approval. After that, the build checks each update against the previous app’s requirement and warns if the new signature no longer matches.
+macOS uses a [designated requirement](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements) to recognize an app across updates. A local build and a downloaded release use different signing identities, so switching between them may require granting window access again. Each local rebuild checks the previous app’s requirement and warns if the new signature no longer matches.
 
 - Run `security find-identity -v -p codesigning` to see usable signing identities. If you need one, open **Xcode → Settings → Apple Accounts**, select your team and use **Manage Certificates → + → Apple Development**.
 - The build automatically uses the only valid Apple Development identity. If there are several, set `SIGN_IDENTITY` in your shell to the fingerprint of the one you want. Use the same identity across builds. The private key stays in Keychain.
 - The build stops if it can’t select a certificate, and rejects ad hoc signing. It signs and verifies a fresh app, replaces the whole bundle in `build/Tiles.app` and restores the previous copy if final verification fails.
+
+## Make a release
+
+Run `just release` to produce `build/Tiles.dmg`. It runs the tests, builds a separate copy of Tiles and signs both the app and disk image with **Developer ID Application**. Your local `build/Tiles.app` stays untouched.
+
+For the first release on a Mac, install a [Developer ID Application certificate](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/) and store a [notarization profile](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow) in Keychain. Replace the email and team ID below. Enter the [app-specific password](https://support.apple.com/en-us/102654) only at the password prompt.
+
+```sh
+xcrun notarytool store-credentials tiles-notary --apple-id "you@example.com" --team-id "TEAM_ID"
+```
+
+If you have several Developer ID Application identities, set `RELEASE_IDENTITY` to the desired fingerprint. Set `NOTARY_PROFILE` to use a different Keychain profile.
+
+The [release recipe](justfile) sends the signed DMG to Apple. Once Apple accepts it, the recipe attaches the ticket to the [disk image](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution), verifies it with Gatekeeper and prints the SHA-256 checksum. Publish that exact DMG separately after testing the install.
 
 ## Roadmap
 
 - **Preview a move.** Briefly highlight the destination rectangle. Make the preview optional.
 - **Adjust spacing.** Set a gap between tiled windows, including zero for edge-to-edge layouts.
 - **Collect preferences.** Give General, Shortcuts and About a shared native settings window.
-
-### Sharing Tiles
-
-The [standalone repository](https://github.com/radoshi/tiles) is the home of the source code. For a downloadable release, sign with Developer ID, notarize the app, package it in a DMG and build a small landing page with animated examples of combining arrows.
+- **Show Tiles in action.** Build a small download page with animated examples of combining arrows.
 
 ## Read the code by following a keypress
 
@@ -142,4 +157,4 @@ Open `Package.swift` in Xcode, or use any text editor. Start with [Layout.swift]
 
 - `just test` runs [shortcut tests](Tests/TilesTests/ShortcutTests.swift), [layout tests](Tests/TilesTests/LayoutTests.swift) and [a window test](Tests/TilesTests/WindowTests.swift). The window test needs a logged-in desktop. It uses two invisible windows of its own to check both cycles and what resets them.
 - Quit Tiles before changing the build. `just build` creates the app without opening it. `just run` builds and opens it. Use the app bundle for permission testing so macOS sees the bundle identifier in [Info.plist](Info.plist).
-- [The build recipe](justfile) signs for local development. Public distribution would be a separate Developer ID signing and notarization step.
+- Both `just build` and [`just release`](#make-a-release) use [the same helper](scripts/bundle.sh) to assemble and sign a fresh app bundle. Only a release submits anything to Apple for notarization.
